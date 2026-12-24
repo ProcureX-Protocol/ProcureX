@@ -213,7 +213,7 @@ export function Header({
 
       {/* Tier 2: Live Market Ticker Strip */}
       {loopItems.length > 0 && (
-        <div className="overflow-hidden bg-surface/95 backdrop-blur-sm">
+        <div className="overflow-hidden border-y border-[var(--track)] bg-surface/95 backdrop-blur-sm">
           <div className="animate-marquee flex h-8 items-center">
             {loopItems.map((entry, idx) => (
               <button
