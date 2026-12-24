@@ -17,10 +17,10 @@
   "dependencies": {
     "lucide-react": "^0.469.0",
     "next": "15.5.31",
-    "react": "latest",
-    "react-dom": "latest",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "viem": "^2.22.10",
-    "@vinext/cloudflare": "latest"
+    "@vinext/cloudflare": "^1.5.1"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.70.0",
@@ -31,7 +31,7 @@
     "@vitejs/plugin-rsc": "^0.5.41",
     "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
-    "react-server-dom-webpack": "latest",
+    "react-server-dom-webpack": "^19.3.1",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3",
     "vinext": "^1.4.9",
