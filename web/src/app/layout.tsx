@@ -16,6 +16,10 @@ export const metadata: Metadata = {
   title: "ProcureX | Sovereign FX & Liquidity on TEIZA NEXA",
   description:
     "The canonical multi-currency FX engine, dual-mode liquidity hub (Permissionless + ERC-3643), Shariah aligned real yield vaults, and Pioneer Season 1 on TEIZA NEXA.",
+  icons: {
+    icon: "/procurex-logo.svg",
+    apple: "/procurex-logo.png",
+  },
 };
 
 const themeInitScript = `

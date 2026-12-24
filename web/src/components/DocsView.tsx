@@ -94,9 +94,7 @@ export function DocsView() {
               <span>App</span>
             </Link>
             <div className="hidden items-center gap-2 sm:flex">
-              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-accent text-accentFg">
-                <ProcureXLogo className="h-3.5 w-3.5" />
-              </div>
+              <ProcureXLogo className="h-5 w-5 text-fg" />
               <span className="text-sm font-semibold tracking-tight text-fg">ProcureX Docs</span>
             </div>
           </div>

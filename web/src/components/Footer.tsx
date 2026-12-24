@@ -25,9 +25,7 @@ export function Footer({ onSelectTab }: FooterProps) {
               onClick={() => onSelectTab("explore")}
               className="flex items-center gap-2.5 text-left"
             >
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-accent text-accentFg">
-                <ProcureXLogo className="h-4 w-4" />
-              </div>
+              <ProcureXLogo className="h-6 w-6 text-fg" />
               <span className="text-base font-semibold tracking-tight text-fg">ProcureX</span>
             </button>
 
