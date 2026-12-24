@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {ComplianceRegistry} from "../src/ComplianceRegistry.sol";
 import {ProcureXBuyback} from "../src/ProcureXBuyback.sol";
 import {ProcureXGraduatedPool} from "../src/ProcureXGraduatedPool.sol";
 import {LaunchToken, ProcureXLaunchpad} from "../src/ProcureXLaunchpad.sol";
@@ -18,6 +19,8 @@ contract ProcureXLaunchpadTest is TestBase {
     ProcureXTestToken myrc;
     ProcureXTestToken usdc;
     ProcureXTestToken teiza;
+    ProcureXTestToken xaum;
+    ComplianceRegistry registry;
     ProcureXTreasuryAndPrize treasuryPrize;
     ProcureXRouter router;
     ProcureXPoolFactory factory;
@@ -35,26 +38,38 @@ contract ProcureXLaunchpadTest is TestBase {
         myrc = new ProcureXTestToken("MYRC", "MYRC", 18, 25_000 ether);
         usdc = new ProcureXTestToken("USDC", "USDC", 6, 10_000 * 1e6);
         teiza = new ProcureXTestToken("TEIZA", "TEIZA", 18, 5_000 ether);
+        xaum = new ProcureXTestToken("XAUm", "XAUm", 18, 2 ether);
+        registry = new ComplianceRegistry(false);
         treasuryPrize = new ProcureXTreasuryAndPrize(treasury, 6_000);
         router = new ProcureXRouter();
 
-        // Seed MYRC/USDC StableSwap FX pool & TEIZA/MYRC pool on router
+        // Seed MYRC/USDC StableSwap FX pool, TEIZA/MYRC pool & compliance-gated XAUm/MYRC pool on router
         ProcureXPool fxPool = new ProcureXPool(
             address(myrc), address(usdc), 5, false, address(0), true, 50, MYRC_SCALE, USD6_SCALE
         );
         ProcureXPool tzPool = new ProcureXPool(
             address(teiza), address(myrc), 30, false, address(0), false, 0, 0, 0
         );
+        ProcureXPool goldPool = new ProcureXPool(
+            address(xaum), address(myrc), 15, true, address(registry), false, 0, 0, 0
+        );
         fxPool.setRouter(address(router));
         tzPool.setRouter(address(router));
+        goldPool.setRouter(address(router));
         fxPool.setFeeRecipient(address(treasuryPrize));
         tzPool.setFeeRecipient(address(treasuryPrize));
+        goldPool.setFeeRecipient(address(treasuryPrize));
         router.registerPool(address(fxPool));
         router.registerPool(address(tzPool));
+        router.registerPool(address(goldPool));
 
         myrc.mint(address(this), 2_000_000 ether);
         usdc.mint(address(this), 500_000 * 1e6);
         teiza.mint(address(this), 500_000 ether);
+        xaum.mint(address(this), 100 ether);
+
+        registry.setVerified(address(this), true, "did:teiza:seed");
+        registry.setVerified(address(treasuryPrize), true, "did:teiza:treasury");
 
         myrc.approve(address(fxPool), type(uint256).max);
         usdc.approve(address(fxPool), type(uint256).max);
@@ -64,14 +79,31 @@ contract ProcureXLaunchpadTest is TestBase {
         myrc.approve(address(tzPool), type(uint256).max);
         tzPool.addLiquidity(100_000 ether, 186_500 ether, 0, 0, address(this), block.timestamp + 60);
 
+        xaum.approve(address(goldPool), type(uint256).max);
+        myrc.approve(address(goldPool), type(uint256).max);
+        goldPool.addLiquidity(20 ether, 234_400 ether, 0, 0, address(this), block.timestamp + 60);
+
         factory = new ProcureXPoolFactory();
         launchpad = new ProcureXLaunchpad(
             address(myrc),
             address(treasuryPrize),
             address(factory),
-            address(router)
+            address(router),
+            address(registry)
         );
         factory.setLaunchpad(address(launchpad));
+        registry.setVerified(address(launchpad), true, "did:teiza:launchpad");
+
+        // Configure multi-quote assets (USDC 6 dec open, TEIZA 18 dec open, XAUm 18 dec compliance-gated)
+        launchpad.configureQuoteAsset(
+            address(usdc), true, false, 6, "USDC", 3_500 * 1e6, 11_000 * 1e6, 1_100 * 1e6, 1_100 * 1e6, 5 * 1e6, 100 * 1e6
+        );
+        launchpad.configureQuoteAsset(
+            address(teiza), true, false, 18, "TEIZA", 8_000 ether, 25_000 ether, 2_500 ether, 2_500 ether, 12 ether, 250 ether
+        );
+        launchpad.configureQuoteAsset(
+            address(xaum), true, true, 18, "XAUm", 15e17, 45e17, 45e16, 45e16, 2e15, 5e16
+        );
 
         buyback = new ProcureXBuyback(address(router), address(myrc), address(teiza));
     }
@@ -290,7 +322,7 @@ contract ProcureXLaunchpadTest is TestBase {
         uint256 aliceRefund = myrc.balanceOf(alice);
         assertGt(aliceRefund, 29_494 ether, "Excess MYRC refunded to alice");
         assertLe(aliceRefund, 29_496 ether, "Exact fee charged only on consumed MYRC");
-        assertEq(info.volumeMyrc, 80_000 ether - aliceRefund, "Volume records usedGross only");
+        assertEq(info.volumeQuote, 80_000 ether - aliceRefund, "Volume records usedGross only");
     }
 
     function testV2_6_Opening60sMaxWalletCapEnforced() public {
@@ -474,8 +506,8 @@ contract ProcureXLaunchpadTest is TestBase {
         ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
         assertGe(
             myrc.balanceOf(address(launchpad)),
-            info.realMyrc + launchpad.claimableCreatorFees(creator),
-            "Curve MYRC covers realMyrc + claimableCreatorFees"
+            info.realQuote + launchpad.claimableCreatorFees(creator),
+            "Curve MYRC covers realQuote + claimableCreatorFees"
         );
         assertEq(
             LaunchToken(token).balanceOf(address(launchpad)),
@@ -566,5 +598,302 @@ contract ProcureXLaunchpadTest is TestBase {
         vm.expectRevert(bytes("EXCEEDS_OPENING_MAX_WALLET"));
         launchpad.buy(token, 700 ether, 1, block.timestamp + 60);
         vm.stopPrank();
+    }
+
+    // =========================================================================
+    // V2.8 MULTI-QUOTE & STOCK/RWA PAIRING SECURITY SUITE
+    // =========================================================================
+
+    function testV28_Usdc6Dec_CurveLaunch_Buy_Graduate_ZeroDrop_AndUsdcCreatorFees() public {
+        usdc.mint(creator, 505 * 1e6);
+        vm.startPrank(creator);
+        usdc.approve(address(launchpad), type(uint256).max);
+        (address token, ) = launchpad.launchAndBuyWithQuote(
+            address(usdc),
+            "ASEAN Dollar Synth",
+            "ADS",
+            "ipfs://ads",
+            feeWallet,
+            500 * 1e6,
+            block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        assertEq(
+            launchpad.claimableCreatorFeesByToken(feeWallet, address(usdc)),
+            3_500_000,
+            "Creator accrues USDC fees"
+        );
+        vm.warp(block.timestamp + 61);
+
+        usdc.mint(alice, 15_000 * 1e6);
+        vm.startPrank(alice);
+        usdc.approve(address(launchpad), type(uint256).max);
+        uint256 balBefore = usdc.balanceOf(alice);
+        launchpad.buy(token, 15_000 * 1e6, 1, block.timestamp + 60);
+        uint256 refund = usdc.balanceOf(alice);
+        vm.stopPrank();
+
+        assertGt(refund, 0, "Over-buy USDC refunded cleanly");
+        assertGt(15_000 * 1e6, balBefore - refund, "Used only exact USDC needed");
+
+        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        assertTrue(info.graduated, "USDC curve graduated");
+        assertEq(info.quoteToken, address(usdc), "Quote token is USDC");
+        assertFalse(info.complianceGated, "USDC launch is open");
+        ProcureXGraduatedPool pool = ProcureXGraduatedPool(info.graduatedPool);
+        assertEq(pool.quoteToken(), address(usdc), "Pool quoteToken matches USDC");
+        assertEq(pool.shares(address(0xdead)), pool.totalShares(), "100% LP burned at 0xdead");
+
+        usdc.mint(bob, 500 * 1e6);
+        vm.startPrank(bob);
+        usdc.approve(info.graduatedPool, type(uint256).max);
+        pool.swap(address(usdc), 500 * 1e6, 1, bob, block.timestamp + 60);
+        vm.stopPrank();
+        assertGt(pool.creatorFeesMyrc(), 0, "Post-grad creator fees accrued in USDC");
+
+        vm.prank(feeWallet);
+        uint256 claimed = launchpad.claimCreatorFeesFor(address(usdc));
+        assertGt(claimed, 3_500_000, "Claimed native USDC fees from curve");
+        assertEq(usdc.balanceOf(feeWallet), claimed, "USDC transferred cleanly to feeWallet");
+    }
+
+    function testV28_V3InstantPool_WithUsdcAndTeiza() public {
+        usdc.mint(creator, 2_005 * 1e6);
+        vm.startPrank(creator);
+        usdc.approve(address(launchpad), type(uint256).max);
+        (address t1, address p1) = launchpad.launchInstantPoolWithQuote(
+            address(usdc), "USD Meme", "USDM", "", creator, 2_000 * 1e6, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        assertTrue(launchpad.getLaunch(t1).v3Instant, "V3 USDC instant flag");
+        assertEq(
+            ProcureXGraduatedPool(p1).shares(address(0xdead)),
+            ProcureXGraduatedPool(p1).totalShares(),
+            "V3 USDC LP locked at 0xdead"
+        );
+
+        teiza.mint(creator, 3_012 ether);
+        vm.startPrank(creator);
+        teiza.approve(address(launchpad), type(uint256).max);
+        (address t2, address p2) = launchpad.launchInstantPoolWithQuote(
+            address(teiza), "TEIZA Index", "TZI", "", creator, 3_000 ether, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        assertEq(launchpad.getLaunch(t2).quoteToken, address(teiza), "Quote is TEIZA");
+        assertEq(ProcureXGraduatedPool(p2).quoteToken(), address(teiza), "Pool quote is TEIZA");
+    }
+
+    function testV28_StockRwaQuote_ComplianceGating_BlocksUnverifiedOnCurveAndPool() public {
+        xaum.mint(creator, 1 ether);
+        xaum.mint(alice, 6 ether);
+        xaum.mint(bob, 6 ether);
+        registry.setVerified(creator, true, "did:teiza:creator");
+        registry.setVerified(alice, true, "did:teiza:alice");
+
+        vm.startPrank(bob);
+        xaum.approve(address(launchpad), type(uint256).max);
+        vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
+        launchpad.launchAndBuyWithQuote(
+            address(xaum), "Gold Blocked", "GBLK", "", bob, 0, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        vm.startPrank(creator);
+        xaum.approve(address(launchpad), type(uint256).max);
+        vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
+        launchpad.launchAndBuyWithQuote(
+            address(xaum), "Gold AI", "AGAI", "", bob, 0, block.timestamp + 60
+        );
+
+        (address token, ) = launchpad.launchAndBuyWithQuote(
+            address(xaum), "Aurelia Gold AI", "AGAI", "ipfs://agai", creator, 1e17, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 61);
+        vm.startPrank(bob);
+        xaum.approve(address(launchpad), type(uint256).max);
+        vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
+        launchpad.buy(token, 1e17, 1, block.timestamp + 60);
+        vm.stopPrank();
+
+        vm.prank(creator);
+        vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
+        launchpad.updateCreatorFeeRecipient(token, bob);
+
+        vm.startPrank(alice);
+        xaum.approve(address(launchpad), type(uint256).max);
+        launchpad.buy(token, 5 ether, 1, block.timestamp + 60);
+        vm.stopPrank();
+
+        address poolAddr = launchpad.getLaunch(token).graduatedPool;
+        assertTrue(ProcureXGraduatedPool(poolAddr).complianceGated(), "Graduated pool is gated");
+
+        vm.startPrank(bob);
+        xaum.approve(poolAddr, type(uint256).max);
+        vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
+        ProcureXGraduatedPool(poolAddr).swap(address(xaum), 1e17, 1, bob, block.timestamp + 60);
+        vm.stopPrank();
+
+        vm.startPrank(alice);
+        xaum.approve(poolAddr, type(uint256).max);
+        uint256 out = ProcureXGraduatedPool(poolAddr).swap(address(xaum), 1e17, 1, alice, block.timestamp + 60);
+        assertGt(out, 0, "Verified swap succeeds on gated graduated pool");
+        vm.stopPrank();
+
+        registry.revoke(creator);
+        vm.prank(creator);
+        vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
+        launchpad.claimCreatorFeesFor(address(xaum));
+
+        registry.setVerified(creator, true, "did:teiza:creator-re");
+        vm.prank(creator);
+        uint256 claimed = launchpad.claimCreatorFeesFor(address(xaum));
+        assertGt(claimed, 0, "Verified creator claimed XAUm fees");
+    }
+
+    function testV28_3HopAtomicZap_UsdcToXaumLaunchAndBack() public {
+        registry.setVerified(creator, true, "did:teiza:creator");
+        registry.setVerified(alice, true, "did:teiza:alice");
+        xaum.mint(creator, 1e17);
+
+        vm.startPrank(creator);
+        xaum.approve(address(launchpad), type(uint256).max);
+        (address token, ) = launchpad.launchAndBuyWithQuote(
+            address(xaum), "Gold Zap", "GZAP", "", creator, 0, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 61);
+        usdc.mint(alice, 2_000 * 1e6);
+        vm.startPrank(alice);
+        usdc.approve(address(launchpad), type(uint256).max);
+        uint256 bought = launchpad.buyWithToken(
+            address(usdc), token, 1_000 * 1e6, 1e15, 1, block.timestamp + 60
+        );
+        assertGt(bought, 0, "3-hop USDC -> MYRC -> XAUm -> Token succeeded");
+
+        LaunchToken(token).approve(address(launchpad), bought);
+        uint256 usdcBack = launchpad.sellToToken(token, address(usdc), bought, 1, block.timestamp + 60);
+        assertGt(usdcBack, 0, "3-hop Token -> XAUm -> MYRC -> USDC succeeded");
+        vm.stopPrank();
+    }
+
+    function testV28_ImmutableCurveSnapshot_OwnerConfigChangeDoesNotBreakActiveLaunch() public {
+        usdc.mint(creator, 100 * 1e6);
+        vm.startPrank(creator);
+        usdc.approve(address(launchpad), type(uint256).max);
+        (address token, ) = launchpad.launchAndBuyWithQuote(
+            address(usdc), "SnapShot", "SNAP", "", creator, 0, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        launchpad.configureQuoteAsset(
+            address(usdc), true, false, 6, "USDC", 1_000 * 1e6, 2_000 * 1e6, 500 * 1e6, 500 * 1e6, 2 * 1e6, 50 * 1e6
+        );
+
+        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        assertEq(info.virtualQuote, 3_500 * 1e6, "Active launch virtualQuote unchanged");
+        assertEq(info.graduationTarget, 11_000 * 1e6, "Active launch graduationTarget unchanged");
+    }
+
+    function testV28_DisableQuote_BlocksNewLaunches_AllowsActiveTradingAndClaims() public {
+        usdc.mint(creator, 500 * 1e6);
+        vm.startPrank(creator);
+        usdc.approve(address(launchpad), type(uint256).max);
+        (address token, ) = launchpad.launchAndBuyWithQuote(
+            address(usdc), "ActiveUSDC", "AUSDC", "", creator, 100 * 1e6, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        launchpad.setQuoteEnabled(address(usdc), false);
+
+        vm.startPrank(creator);
+        vm.expectRevert(bytes("QUOTE_DISABLED"));
+        launchpad.launchAndBuyWithQuote(
+            address(usdc), "Blocked", "BLK", "", creator, 0, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 61);
+        usdc.mint(alice, 200 * 1e6);
+        vm.startPrank(alice);
+        usdc.approve(address(launchpad), type(uint256).max);
+        uint256 bought = launchpad.buy(token, 100 * 1e6, 1, block.timestamp + 60);
+        assertGt(bought, 0, "Trading continues on disabled quote");
+        vm.stopPrank();
+
+        vm.prank(creator);
+        uint256 claimed = launchpad.claimCreatorFeesFor(address(usdc));
+        assertGt(claimed, 0, "Fee claims continue on disabled quote");
+    }
+
+    function testV28_TreasuryAndPrize_NonMyrcFeesNeverStrandInBuyback() public {
+        treasuryPrize.setSplit(5_000);
+        treasuryPrize.setBuybackConfig(address(buyback), 2_000);
+        treasuryPrize.setBuybackAsset(address(myrc));
+
+        myrc.mint(address(treasuryPrize), 1_000 ether);
+        usdc.mint(address(treasuryPrize), 1_000 * 1e6);
+
+        uint256 tMyrcBefore = myrc.balanceOf(treasury);
+        uint256 bMyrcBefore = myrc.balanceOf(address(buyback));
+        treasuryPrize.distribute(address(myrc));
+        assertEq(myrc.balanceOf(treasury) - tMyrcBefore, 500 ether, "MYRC treasury = 50%");
+        assertEq(myrc.balanceOf(address(buyback)) - bMyrcBefore, 200 ether, "MYRC buyback = 20%");
+        assertEq(treasuryPrize.weeklyPrizeBalance(address(myrc)), 300 ether, "MYRC prize = 30%");
+
+        uint256 tUsdcBefore = usdc.balanceOf(treasury);
+        uint256 bUsdcBefore = usdc.balanceOf(address(buyback));
+        treasuryPrize.distribute(address(usdc));
+        assertEq(usdc.balanceOf(address(buyback)) - bUsdcBefore, 0, "USDC NEVER strands in Buyback");
+        assertEq(usdc.balanceOf(treasury) - tUsdcBefore, 700 * 1e6, "USDC treasury = 70% (50+20)");
+        assertEq(treasuryPrize.weeklyPrizeBalance(address(usdc)), 300 * 1e6, "USDC prize = 30%");
+    }
+
+    function testV28_MultiQuote_InvalidConfigBoundsRevert() public {
+        vm.expectRevert(bytes("INVALID_DECIMALS"));
+        launchpad.configureQuoteAsset(address(usdc), true, false, 5, "BAD", 100, 500, 50, 50, 1, 10);
+
+        vm.expectRevert(bytes("INVALID_CURVE_PARAMS"));
+        launchpad.configureQuoteAsset(address(usdc), true, false, 6, "BAD", 1000, 500, 50, 50, 1, 10);
+
+        vm.expectRevert(bytes("INVALID_LAUNCH_FEE"));
+        launchpad.configureQuoteAsset(address(usdc), true, false, 6, "BAD", 100, 500, 50, 50, 20, 10);
+
+        ProcureXLaunchpad noRegLp = new ProcureXLaunchpad(
+            address(myrc), address(treasuryPrize), address(factory), address(router), address(0)
+        );
+        vm.expectRevert(bytes("ZERO_REGISTRY"));
+        noRegLp.configureQuoteAsset(address(xaum), true, true, 18, "XAUm", 1e18, 5e18, 1e18, 1e18, 1e15, 1e16);
+    }
+
+    function testV28_Fuzz_MultiDecimal6DecCurveSolvency(uint64 rawBuy) public {
+        uint256 buyAmt = bound(uint256(rawBuy), 10 * 1e6, 9_500 * 1e6);
+        usdc.mint(creator, 5 * 1e6);
+        vm.startPrank(creator);
+        usdc.approve(address(launchpad), type(uint256).max);
+        (address token, ) = launchpad.launchAndBuyWithQuote(
+            address(usdc), "Fuzz6", "FZ6", "", creator, 0, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 61);
+        usdc.mint(alice, buyAmt);
+        vm.startPrank(alice);
+        usdc.approve(address(launchpad), buyAmt);
+        uint256 bought = launchpad.buy(token, buyAmt, 1, block.timestamp + 60);
+        vm.stopPrank();
+
+        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        assertGe(
+            usdc.balanceOf(address(launchpad)),
+            info.realQuote + launchpad.claimableCreatorFeesByToken(creator, address(usdc)),
+            "6-dec curve solvency invariant"
+        );
+        assertGt(bought, 0, "Positive 18-dec tokens from 6-dec USDC");
     }
 }

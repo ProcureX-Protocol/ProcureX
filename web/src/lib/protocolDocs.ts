@@ -19,9 +19,9 @@ export function getDeployedContractsList(): DeployedContractEntry[] {
     if (addr) list.push({ group, label, note, address: addr });
   };
 
-  push("Core", "ProcureXLaunchpad V2.6", "Bonding curve, V3 instant pool, 2-way USDC Zap", ONCHAIN_ADDRESSES.launchpad);
+  push("Core", "ProcureXLaunchpad V2.8", "Multi-quote bonding curve, V3 instant pool, stock/RWA SSDID pairing, 2-hop/3-hop Zap", ONCHAIN_ADDRESSES.launchpad);
   push("Core", "ProcureXRouter", "Multi-hop FX and RWA swap router", ONCHAIN_ADDRESSES.router);
-  push("Core", "ProcureXTreasuryAndPrize", "50% Treasury / 30% Prize / 20% Buyback splitter", ONCHAIN_ADDRESSES.treasuryPrize);
+  push("Core", "ProcureXTreasuryAndPrize", "50/30/20 MYRC splitter with buybackAsset gate (non-MYRC routes 70/30)", ONCHAIN_ADDRESSES.treasuryPrize);
   push("Core", "ProcureXBuyback", "TWAP buyback and burn to 0xdead", ONCHAIN_ADDRESSES.buyback);
   push("Core", "ProcureXPoolFactory", "Creates graduated constant product pools", process.env.NEXT_PUBLIC_ADDR_POOL_FACTORY || null);
   push("Core", "ComplianceRegistry", "ERC-3643 / SSDID identity registry", ONCHAIN_ADDRESSES.registry);
@@ -59,7 +59,7 @@ export function buildLlmsTxt(origin: string): string {
   const lines = [
     "# ProcureX",
     "",
-    "> Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, 1:1 principal protected No Loss Prize Vaults, and V2.6 / V3 fair launch token launchpad on TEIZA NEXA Devnet.",
+    "> Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, 1:1 principal protected No Loss Prize Vaults, and V2.8 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) launchpad on TEIZA NEXA Devnet.",
     "",
     "## Network",
     `- Name: ${TEIZA_NEXA_DEVNET.name}`,
@@ -77,7 +77,7 @@ export function buildLlmsTxt(origin: string): string {
     `- [Leaderboard API](${base}/api/leaderboard): Live on-chain Pioneer Season 1 scores`,
     "",
     "## Core Contracts (TEIZA NEXA Devnet)",
-    `- ProcureXLaunchpad V2.6: ${ONCHAIN_ADDRESSES.launchpad ?? "not configured"}`,
+    `- ProcureXLaunchpad V2.8: ${ONCHAIN_ADDRESSES.launchpad ?? "not configured"}`,
     `- ProcureXRouter: ${ONCHAIN_ADDRESSES.router ?? "not configured"}`,
     `- ProcureXTreasuryAndPrize: ${ONCHAIN_ADDRESSES.treasuryPrize ?? "not configured"}`,
     `- ProcureXBuyback: ${ONCHAIN_ADDRESSES.buyback ?? "not configured"}`,
@@ -135,17 +135,17 @@ export function buildLlmsFullTxt(origin: string): string {
         `- ${v.id} (${v.name}, ${v.symbol}): asset=${v.asset}, prizeMultiplier=${v.prizeMultiplier}x, compliance=${v.complianceMode}, address=${ONCHAIN_ADDRESSES.vaults[v.id] ?? "n/a"}`
     ),
     "",
-    "## Launchpad V2.6 & V3 Mechanics",
-    "- Total supply: 1,000,000 fixed immutable ERC-20 tokens (18 decimals)",
-    "- Curve supply: 800,000 tokens; LP reserve: 200,000 tokens; Virtual MYRC: 15,000",
-    "- Graduation threshold: 50,000 real MYRC net of fees (atomic over-buy refund)",
+    "## Launchpad V2.8 Multi-Quote & Stock/RWA Pairing Mechanics",
+    "- Supported quote assets (whitelisted via configureQuoteAsset): MYRC (18 dec), USDC (6 dec), TEIZA (18 dec), SUKUK (18 dec, SSDID), XAUm (18 dec, SSDID), plus future tokenized stocks",
+    "- Total supply: 1,000,000 fixed immutable ERC-20 tokens (18 decimals) deployed via ProcureXPoolFactory",
+    "- Immutable per-launch curve snapshots: virtualQuote and graduationTarget locked at creation",
     "- Graduation continuity: excess uncirculated tokens burned to 0xdead for 0.00% price drop",
-    "- Base swap fee: 1.00% charged strictly in MYRC (70% creator / 30% protocol)",
-    "- Anti-snipe window: linear decay from 5.00% to 1.00% over 60 seconds; opening max wallet 50,000 tokens (5%)",
-    "- Two-way USDC Auto Zap: buyWithToken and sellToToken route via ProcureXRouter",
-    "- V3 Instant Pool: requires >= 5,000 MYRC, skips curve, locks 100% initial LP at 0xdead",
-    "- Post-graduation LP: permissionless addLiquidity and removeLiquidity without touching locked base LP",
-    "- Creator fee recipient rotation: updateCreatorFeeRecipient supported on curve and graduated pool",
+    "- Base swap fee: 1.00% charged strictly in the paired quote asset (70% creator / 30% protocol)",
+    "- Creator fee claims: claimCreatorFeesFor(quoteToken) pays creators directly in the paired quote asset",
+    "- Anti-snipe window: linear decay from 5.00% to 1.00% over 60 seconds; cumulative opening max wallet 50,000 tokens (5%)",
+    "- Two-way 2-hop and 3-hop Auto Zap: buyWithToken and sellToToken route via ProcureXRouter (with minQuoteFromZap MEV guard)",
+    "- V3 Instant Pool: launchInstantPoolWithQuote skips curve, locks 100% initial LP at 0xdead",
+    "- Compliance gating: regulated RWA and stock quote pairs enforce SSDID verification end-to-end across curve, fee recipients, and graduated pools",
     "",
     "## Protocol Flywheel (50 / 30 / 20)",
     "- ProcureXTreasuryAndPrize splits undistributed MYRC protocol fees: 50% Treasury, 30% Weekly No Loss Prize Pool, 20% Buyback Vault",

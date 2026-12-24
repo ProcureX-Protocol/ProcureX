@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createPublicClient, formatUnits, http, isAddress, parseAbiItem, type Address } from "viem";
-import { teizaDevnetChain } from "@/lib/onchain";
-import { TEIZA_NEXA_DEVNET, TEIZA_TOKENS } from "@/lib/teiza";
+import { resolveQuoteMeta, teizaDevnetChain } from "@/lib/onchain";
+import { TEIZA_NEXA_DEVNET } from "@/lib/teiza";
 
 export const dynamic = "force-dynamic";
 
@@ -24,16 +24,20 @@ const LAUNCHPAD_VIEW_ABI = [
         type: "tuple",
         components: [
           { name: "token", type: "address" },
+          { name: "quoteToken", type: "address" },
           { name: "creator", type: "address" },
           { name: "creatorFeeRecipient", type: "address" },
           { name: "name", type: "string" },
           { name: "symbol", type: "string" },
           { name: "metadataURI", type: "string" },
-          { name: "realMyrc", type: "uint256" },
+          { name: "realQuote", type: "uint256" },
+          { name: "virtualQuote", type: "uint256" },
+          { name: "graduationTarget", type: "uint256" },
           { name: "tokensRemaining", type: "uint256" },
-          { name: "volumeMyrc", type: "uint256" },
+          { name: "volumeQuote", type: "uint256" },
           { name: "graduated", type: "bool" },
           { name: "v3Instant", type: "bool" },
+          { name: "complianceGated", type: "bool" },
           { name: "graduatedPool", type: "address" },
           { name: "createdAt", type: "uint64" },
         ],
@@ -120,8 +124,6 @@ export async function GET(
     return NextResponse.json({ ok: false, error: "Launchpad not configured" }, { status: 500 });
   }
 
-  const myrcUsd = TEIZA_TOKENS.MYRC.priceUsd;
-
   try {
     const [head, info] = await Promise.all([
       client.getBlockNumber(),
@@ -136,6 +138,10 @@ export async function GET(
     if (!info.token || info.token.toLowerCase() === ZERO_ADDR) {
       return NextResponse.json({ ok: false, error: "Token not found on launchpad" }, { status: 404 });
     }
+
+    const qMeta = resolveQuoteMeta(info.quoteToken);
+    const qDec = qMeta.decimals;
+    const myrcUsd = qMeta.priceUsd;
 
     const fromBlock = head > 25_000n ? head - 25_000n : 0n;
     const poolAddr =
@@ -183,10 +189,10 @@ export async function GET(
             toBlock: head,
           });
           for (const l of logs) {
-            const myrcAmt = Number(formatUnits(l.args.myrcIn ?? 0n, 18));
+            const myrcAmt = Number(formatUnits(l.args.myrcIn ?? 0n, qDec));
             const tokAmt = Number(formatUnits(l.args.tokensOut ?? 0n, 18));
-            const feeAmt = Number(formatUnits(l.args.feeMyrc ?? 0n, 18));
-            const cFee = Number(formatUnits(l.args.creatorFeeMyrc ?? 0n, 18));
+            const feeAmt = Number(formatUnits(l.args.feeMyrc ?? 0n, qDec));
+            const cFee = Number(formatUnits(l.args.creatorFeeMyrc ?? 0n, qDec));
             const buyer = l.args.buyer ?? ZERO_ADDR;
             if (buyer !== ZERO_ADDR) discoveredWallets.add(buyer);
             const ts = await blockTs(l.blockNumber);
@@ -226,9 +232,9 @@ export async function GET(
           });
           for (const l of logs) {
             const tokAmt = Number(formatUnits(l.args.tokensIn ?? 0n, 18));
-            const myrcAmt = Number(formatUnits(l.args.myrcOut ?? 0n, 18));
-            const feeAmt = Number(formatUnits(l.args.feeMyrc ?? 0n, 18));
-            const cFee = Number(formatUnits(l.args.creatorFeeMyrc ?? 0n, 18));
+            const myrcAmt = Number(formatUnits(l.args.myrcOut ?? 0n, qDec));
+            const feeAmt = Number(formatUnits(l.args.feeMyrc ?? 0n, qDec));
+            const cFee = Number(formatUnits(l.args.creatorFeeMyrc ?? 0n, qDec));
             const seller = l.args.seller ?? ZERO_ADDR;
             if (seller !== ZERO_ADDR) discoveredWallets.add(seller);
             const ts = await blockTs(l.blockNumber);
@@ -270,7 +276,7 @@ export async function GET(
             const ts = await blockTs(l.blockNumber);
             feeEvents.push({
               kind: "Graduated",
-              myrcAmount: Number(formatUnits(l.args.myrcLiquidity ?? 0n, 18)),
+              myrcAmount: Number(formatUnits(l.args.myrcLiquidity ?? 0n, qDec)),
               creatorFeeMyrc: 0,
               actor: l.args.pool ?? ZERO_ADDR,
               txHash: l.transactionHash,
@@ -305,13 +311,13 @@ export async function GET(
                 });
                 for (const l of logs) {
                   const isBuy = (l.args.tokenIn ?? ZERO_ADDR).toLowerCase() !== tokenAddr.toLowerCase();
-                  const amtIn = Number(formatUnits(l.args.amountIn ?? 0n, 18));
-                  const amtOut = Number(formatUnits(l.args.amountOut ?? 0n, 18));
+                  const amtIn = Number(formatUnits(l.args.amountIn ?? 0n, isBuy ? qDec : 18));
+                  const amtOut = Number(formatUnits(l.args.amountOut ?? 0n, isBuy ? 18 : qDec));
                   const myrcAmt = isBuy ? amtIn : amtOut;
                   const tokAmt = isBuy ? amtOut : amtIn;
-                  const feeAmt = Number(formatUnits(l.args.feeMyrc ?? 0n, 18));
-                  const cFee = Number(formatUnits(l.args.creatorFeeMyrc ?? 0n, 18));
-                  const pFee = Number(formatUnits(l.args.protocolFeeMyrc ?? 0n, 18));
+                  const feeAmt = Number(formatUnits(l.args.feeMyrc ?? 0n, qDec));
+                  const cFee = Number(formatUnits(l.args.creatorFeeMyrc ?? 0n, qDec));
+                  const pFee = Number(formatUnits(l.args.protocolFeeMyrc ?? 0n, qDec));
                   const trader = l.args.trader ?? ZERO_ADDR;
                   if (trader !== ZERO_ADDR) discoveredWallets.add(trader);
                   const ts = await blockTs(l.blockNumber);
@@ -410,6 +416,10 @@ export async function GET(
 
     return NextResponse.json({
       ok: true,
+      quoteToken: info.quoteToken,
+      quoteSymbol: qMeta.symbol,
+      quoteDecimals: qDec,
+      complianceGated: info.complianceGated,
       trades: trades.slice(0, 60),
       holders: holders.slice(0, 30),
       holderSummary: {

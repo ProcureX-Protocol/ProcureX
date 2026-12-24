@@ -5,27 +5,27 @@ import { ArrowLeft, Check, Copy, ExternalLink, Globe } from "lucide-react";
 import { isAddress, type Address } from "viem";
 import { floorAmountString, fmtCompactUsd, fmtNum, safeExternalUrl, shortAddr } from "@/lib/format";
 import {
-  executeClaimCurveCreatorFees,
+  executeClaimCreatorFeesFor,
   executeClaimPoolCreatorFees,
   executeGradPoolAddLiquidity,
   executeGradPoolRemoveLiquidity,
   executeLaunchBuy,
-  executeLaunchBuyWithUsdc,
+  executeLaunchBuyWithZap,
   executeLaunchSell,
-  executeLaunchSellToUsdc,
+  executeLaunchSellToZap,
   executeUpdateCreatorFeeRecipient,
-  fetchCreatorClaimable,
+  fetchCreatorClaimableForToken,
   fetchGraduatedPoolLpState,
   fetchLaunchBalance,
   quoteLaunchBuy,
-  quoteLaunchBuyWithUsdc,
+  quoteLaunchBuyWithZap,
   quoteLaunchSell,
-  quoteLaunchSellToUsdc,
+  quoteLaunchSellToZap,
   txExplorerUrl,
   type GraduatedPoolLpState,
   type LiveLaunchItem,
 } from "@/lib/onchain";
-import { TEIZA_NEXA_DEVNET, TEIZA_TOKENS } from "@/lib/teiza";
+import { TEIZA_NEXA_DEVNET, type TokenSymbol } from "@/lib/teiza";
 import { LaunchTokenLogo } from "./LaunchTokenLogo";
 import { TokenTradingChart, type ChartCandle } from "./TokenTradingChart";
 import { useWallet } from "./WalletContext";
@@ -34,6 +34,7 @@ interface TokenDetailViewProps {
   item: LiveLaunchItem;
   myrcBalance: number;
   usdcBalance: number;
+  balances?: Partial<Record<TokenSymbol, number>>;
   onBack: () => void;
   onRefresh: () => Promise<void>;
   onToast: (message: string, tone?: "accent" | "mono" | "success" | "danger") => void;
@@ -115,16 +116,29 @@ export function TokenDetailView({
   item,
   myrcBalance,
   usdcBalance,
+  balances,
   onBack,
   onRefresh,
   onToast,
 }: TokenDetailViewProps) {
   const { address, isWatchOnly, onTeizaChain, getProvider, switchToTeiza, openModal } = useWallet();
-  const myrcUsd = TEIZA_TOKENS.MYRC.priceUsd;
+  const quoteSym = (item.quoteSymbol || "MYRC") as TokenSymbol;
+  const zapSym: TokenSymbol = quoteSym === "USDC" ? "MYRC" : "USDC";
+  const myrcUsd = item.quotePriceUsd || 0.2252;
+  const quoteBalance =
+    quoteSym === "MYRC"
+      ? (balances?.MYRC ?? myrcBalance)
+      : quoteSym === "USDC"
+        ? (balances?.USDC ?? usdcBalance)
+        : (balances?.[quoteSym] ?? 0);
+  const zapBalance =
+    zapSym === "MYRC" ? (balances?.MYRC ?? myrcBalance) : (balances?.USDC ?? usdcBalance);
 
   const [mode, setMode] = useState<"BUY" | "SELL">("BUY");
-  const [payAsset, setPayAsset] = useState<"MYRC" | "USDC">("MYRC");
-  const [receiveAsset, setReceiveAsset] = useState<"MYRC" | "USDC">("MYRC");
+  const [payAsset, setPayAsset] = useState<"QUOTE" | "ZAP">("QUOTE");
+  const [receiveAsset, setReceiveAsset] = useState<"QUOTE" | "ZAP">("QUOTE");
+  const activePaySym = payAsset === "ZAP" ? zapSym : quoteSym;
+  const activeReceiveSym = receiveAsset === "ZAP" ? zapSym : quoteSym;
   const [amountStr, setAmountStr] = useState("");
   const [slippagePct, setSlippagePct] = useState<number>(1);
   const [customSlipStr, setCustomSlipStr] = useState("");
@@ -169,9 +183,13 @@ export function TokenDetailView({
       setGradLp(null);
       return;
     }
-    const state = await fetchGraduatedPoolLpState(item.graduatedPool, address ?? undefined);
+    const state = await fetchGraduatedPoolLpState(
+      item.graduatedPool,
+      address ?? undefined,
+      item.quoteDecimals
+    );
     if (state) setGradLp(state);
-  }, [item.graduated, item.graduatedPool, address]);
+  }, [item.graduated, item.graduatedPool, item.quoteDecimals, address]);
 
   useEffect(() => {
     loadAnalytics();
@@ -188,8 +206,8 @@ export function TokenDetailView({
       return;
     }
     fetchLaunchBalance(item.token, address).then(setTokenBal);
-    fetchCreatorClaimable(address).then(setCurveClaimable);
-  }, [item.token, address]);
+    fetchCreatorClaimableForToken(address, item.quoteToken, item.quoteDecimals).then(setCurveClaimable);
+  }, [item.token, item.quoteToken, item.quoteDecimals, address]);
 
   // Background polling every 20s (pauses when tab is hidden)
   useEffect(() => {
@@ -199,11 +217,11 @@ export function TokenDetailView({
       loadGradLp();
       if (address) {
         fetchLaunchBalance(item.token, address).then(setTokenBal);
-        fetchCreatorClaimable(address).then(setCurveClaimable);
+        fetchCreatorClaimableForToken(address, item.quoteToken, item.quoteDecimals).then(setCurveClaimable);
       }
     }, 20_000);
     return () => clearInterval(id);
-  }, [loadAnalytics, loadGradLp, address, item.token]);
+  }, [loadAnalytics, loadGradLp, address, item.token, item.quoteToken, item.quoteDecimals]);
 
   const activeSlippagePct =
     customSlipStr.trim() !== ""
@@ -213,7 +231,7 @@ export function TokenDetailView({
 
   const parsedAmt = Number.parseFloat(amountStr) || 0;
   const availableBalance =
-    mode === "BUY" ? (payAsset === "USDC" ? usdcBalance : myrcBalance) : tokenBal;
+    mode === "BUY" ? (payAsset === "ZAP" ? zapBalance : quoteBalance) : tokenBal;
   const insufficientBalance = Boolean(
     address && !isWatchOnly && parsedAmt > 0 && parsedAmt > availableBalance + 1e-9
   );
@@ -231,7 +249,7 @@ export function TokenDetailView({
     address &&
       !isWatchOnly &&
       parsedLpMyrc > 0 &&
-      (parsedLpMyrc > myrcBalance + 1e-9 || requiredLpTokens > tokenBal + 1e-9)
+      (parsedLpMyrc > quoteBalance + 1e-9 || requiredLpTokens > tokenBal + 1e-9)
   );
   useEffect(() => {
     if (parsedAmt <= 0) {
@@ -242,11 +260,11 @@ export function TokenDetailView({
     const id = setTimeout(() => {
       const p =
         mode === "BUY"
-          ? payAsset === "USDC"
-            ? quoteLaunchBuyWithUsdc(item, parsedAmt).then((q) => (q ? q.tokensOut : null))
+          ? payAsset === "ZAP"
+            ? quoteLaunchBuyWithZap(item, zapSym, parsedAmt).then((q) => (q ? q.tokensOut : null))
             : quoteLaunchBuy(item, parsedAmt)
-          : receiveAsset === "USDC"
-            ? quoteLaunchSellToUsdc(item, parsedAmt).then((q) => (q ? q.usdcOut : null))
+          : receiveAsset === "ZAP"
+            ? quoteLaunchSellToZap(item, zapSym, parsedAmt).then((q) => (q ? q.outAmount : null))
             : quoteLaunchSell(item, parsedAmt);
       p.then((q) => {
         if (!cancelled) setQuoteOut(q);
@@ -256,14 +274,16 @@ export function TokenDetailView({
       cancelled = true;
       clearTimeout(id);
     };
-  }, [item, mode, payAsset, receiveAsset, parsedAmt]);
+  }, [item, mode, payAsset, receiveAsset, zapSym, parsedAmt]);
 
   const spotPriceMyrc = useMemo(() => {
     if (analytics?.trades.length && analytics.trades[0].priceMyrc > 0) {
       return analytics.trades[0].priceMyrc;
     }
-    if (item.graduated) return (VIRTUAL_MYRC + GRADUATION_TARGET) / (LP_RESERVE + 230_769);
-    const vMyrc = VIRTUAL_MYRC + item.realMyrc;
+    const vQ = item.virtualQuote || VIRTUAL_MYRC;
+    const gT = item.graduationTarget || GRADUATION_TARGET;
+    if (item.graduated) return (vQ + gT) / (LP_RESERVE + 230_769);
+    const vMyrc = vQ + item.realQuote;
     const vTokens = item.tokensRemaining + LP_RESERVE;
     return vTokens > 0 ? vMyrc / vTokens : 0;
   }, [analytics, item]);
@@ -310,14 +330,14 @@ export function TokenDetailView({
 
     // Generate clean 40-bar canvas history anchored from real launch price to live spot price
     const nowSec = Math.floor(Date.now() / 1000);
-    const launchPriceMyrc = VIRTUAL_MYRC / (CURVE_SUPPLY + LP_RESERVE);
+    const launchPriceMyrc = (item.virtualQuote || VIRTUAL_MYRC) / (CURVE_SUPPLY + LP_RESERVE);
     const startVal = launchPriceMyrc * scale;
     const endVal = spotPriceMyrc * scale;
     const count = 40;
     const seed = item.token.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
     const series: ChartCandle[] = [];
     let prev = startVal;
-    const baseVol = Math.max(item.volumeMyrc * myrcUsd, 450) / count;
+    const baseVol = Math.max(item.volumeQuote * myrcUsd, 450) / count;
 
     for (let i = 0; i < count; i++) {
       const progress = (i + 1) / count;
@@ -375,17 +395,17 @@ export function TokenDetailView({
     if (!provider || !address) return;
     try {
       setPending(true);
-      if (mode === "BUY" && payAsset === "USDC") {
-        onToast(`Zapping USDC → MYRC → ${item.symbol}…`, "mono");
-        await executeLaunchBuyWithUsdc(provider, address, item, parsedAmt, slippageBps);
+      if (mode === "BUY" && payAsset === "ZAP") {
+        onToast(`Zapping ${zapSym} → ${quoteSym} → ${item.symbol}…`, "mono");
+        await executeLaunchBuyWithZap(provider, address, item, zapSym, parsedAmt, slippageBps);
       } else if (mode === "BUY") {
-        onToast(`Buying ${item.symbol}…`, "mono");
+        onToast(`Buying ${item.symbol} with ${quoteSym}…`, "mono");
         await executeLaunchBuy(provider, address, item, parsedAmt, slippageBps);
-      } else if (receiveAsset === "USDC") {
-        onToast(`Zapping ${item.symbol} → MYRC → USDC…`, "mono");
-        await executeLaunchSellToUsdc(provider, address, item, parsedAmt, slippageBps);
+      } else if (receiveAsset === "ZAP") {
+        onToast(`Zapping ${item.symbol} → ${quoteSym} → ${zapSym}…`, "mono");
+        await executeLaunchSellToZap(provider, address, item, zapSym, parsedAmt, slippageBps);
       } else {
-        onToast(`Selling ${item.symbol} for MYRC…`, "mono");
+        onToast(`Selling ${item.symbol} for ${quoteSym}…`, "mono");
         await executeLaunchSell(provider, address, item, parsedAmt, slippageBps);
       }
       await Promise.all([onRefresh(), loadAnalytics(), loadGradLp()]);
@@ -468,10 +488,10 @@ export function TokenDetailView({
     try {
       setPending(true);
       if (poolAddr) await executeClaimPoolCreatorFees(provider, address, poolAddr);
-      else await executeClaimCurveCreatorFees(provider, address);
+      else await executeClaimCreatorFeesFor(provider, address, item.quoteToken);
       await Promise.all([onRefresh(), loadAnalytics()]);
-      fetchCreatorClaimable(address).then(setCurveClaimable);
-      onToast("Creator MYRC fees claimed!", "success");
+      fetchCreatorClaimableForToken(address, item.quoteToken, item.quoteDecimals).then(setCurveClaimable);
+      onToast(`Creator ${quoteSym} fees claimed!`, "success");
     } catch (err) {
       onToast(err instanceof Error ? err.message.slice(0, 80) : "Claim failed", "danger");
     } finally {
@@ -1270,8 +1290,8 @@ export function TokenDetailView({
                 <span className="tabular-nums">
                   Bal:{" "}
                   {fmtNum(
-                    mode === "BUY" ? (payAsset === "USDC" ? usdcBalance : myrcBalance) : tokenBal,
-                    2
+                    mode === "BUY" ? (payAsset === "ZAP" ? zapBalance : quoteBalance) : tokenBal,
+                    availableBalance < 10 ? 4 : 2
                   )}
                 </span>
               </div>
@@ -1285,18 +1305,21 @@ export function TokenDetailView({
                   className="w-full min-w-0 bg-transparent text-3xl font-medium tracking-tight text-fg placeholder:text-fgMuted focus:outline-none tabular-nums"
                 />
                 <div className="flex shrink-0 items-center gap-1 rounded-lg bg-surface p-1">
-                  {(["MYRC", "USDC"] as const).map((asset) => {
-                    const active = mode === "BUY" ? payAsset === asset : receiveAsset === asset;
+                  {([
+                    { key: "QUOTE" as const, label: quoteSym },
+                    { key: "ZAP" as const, label: zapSym },
+                  ]).map(({ key, label }) => {
+                    const active = mode === "BUY" ? payAsset === key : receiveAsset === key;
                     return (
                       <button
-                        key={asset}
+                        key={key}
                         type="button"
-                        onClick={() => (mode === "BUY" ? setPayAsset(asset) : setReceiveAsset(asset))}
+                        onClick={() => (mode === "BUY" ? setPayAsset(key) : setReceiveAsset(key))}
                         className={`rounded-md px-2 py-1 text-[11px] font-semibold transition ${
                           active ? "bg-elevated text-fg" : "text-fgMuted hover:text-fg"
                         }`}
                       >
-                        {asset}
+                        {label}
                       </button>
                     );
                   })}
@@ -1337,7 +1360,7 @@ export function TokenDetailView({
                 <span className="text-fgMuted">You receive</span>
                 <span className="font-semibold text-fg tabular-nums">
                   {quoteOut !== null
-                    ? `${fmtNum(quoteOut, 2)} ${mode === "BUY" ? item.symbol : receiveAsset}`
+                    ? `${fmtNum(quoteOut, quoteOut < 1 ? 4 : 2)} ${mode === "BUY" ? item.symbol : activeReceiveSym}`
                     : "—"}
                 </span>
               </div>
@@ -1345,16 +1368,21 @@ export function TokenDetailView({
                 <span className="text-fgMuted">Min after slippage</span>
                 <span className="font-medium text-fgSecondary tabular-nums">
                   {minAfterSlippage !== null
-                    ? `${fmtNum(minAfterSlippage, 2)} ${mode === "BUY" ? item.symbol : receiveAsset}`
+                    ? `${fmtNum(minAfterSlippage, minAfterSlippage < 1 ? 4 : 2)} ${mode === "BUY" ? item.symbol : activeReceiveSym}`
                     : "—"}
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-fgMuted">Fee (MYRC-only)</span>
+                <span className="text-fgMuted">Fee ({quoteSym}-only)</span>
                 <span className="font-medium text-accentText tabular-nums">
                   {(item.activeBuyFeeBps / 100).toFixed(2)}%
                 </span>
               </div>
+              {item.complianceGated && (
+                <div className="rounded-lg bg-inset px-3 py-2 text-[11px] text-fgSecondary">
+                  ERC-3643 / SSDID verified wallets only ({quoteSym}-paired RWA/equity market).
+                </div>
+              )}
             </div>
 
             {/* Slippage Control Row (Montra Style) */}
@@ -1416,13 +1444,13 @@ export function TokenDetailView({
               {!address || isWatchOnly
                 ? "Connect wallet"
                 : insufficientBalance
-                  ? `Insufficient ${mode === "BUY" ? payAsset : item.symbol} balance`
+                  ? `Insufficient ${mode === "BUY" ? activePaySym : item.symbol} balance`
                   : pending
                     ? "Confirming on TEIZA NEXA…"
-                    : mode === "BUY" && payAsset === "USDC"
-                      ? `Zap USDC → ${item.symbol}`
-                      : mode === "SELL" && receiveAsset === "USDC"
-                        ? `Zap ${item.symbol} → USDC`
+                    : mode === "BUY" && payAsset === "ZAP"
+                      ? `Zap ${zapSym} → ${item.symbol}`
+                      : mode === "SELL" && receiveAsset === "ZAP"
+                        ? `Zap ${item.symbol} → ${zapSym}`
                         : `${mode === "BUY" ? "Buy" : "Sell"} ${item.symbol}`}
             </button>
 

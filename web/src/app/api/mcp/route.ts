@@ -312,7 +312,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       }
       const [gradLp, buyQuote, sellQuote] = await Promise.all([
         item.graduated && item.graduatedPool !== ZERO_ADDR
-          ? fetchGraduatedPoolLpState(item.graduatedPool)
+          ? fetchGraduatedPoolLpState(item.graduatedPool, undefined, item.quoteDecimals)
           : Promise.resolve(null),
         typeof args.quoteBuyMyrc === "number" && args.quoteBuyMyrc > 0
           ? quoteLaunchBuy(item, args.quoteBuyMyrc)
@@ -321,22 +321,27 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
           ? quoteLaunchSell(item, args.quoteSellTokens)
           : Promise.resolve(null),
       ]);
-      const spotPriceMyrc = item.graduated
+      const spotPriceQuote = item.graduated
         ? gradLp && gradLp.reserveToken > 0
           ? gradLp.reserveMyrc / gradLp.reserveToken
           : 0
-        : (15_000 + item.realMyrc) / Math.max(1, item.tokensRemaining + 200_000);
+        : (item.virtualQuote + item.realQuote) / Math.max(1, item.tokensRemaining + 200_000);
 
       return textResult({
         token: item,
-        spotPriceMyrc,
-        marketCapMyrc: spotPriceMyrc * 1_000_000,
+        quoteSymbol: item.quoteSymbol,
+        quoteDecimals: item.quoteDecimals,
+        complianceGated: item.complianceGated,
+        spotPriceQuote,
+        spotPriceMyrc: spotPriceQuote,
+        marketCapQuote: spotPriceQuote * 1_000_000,
+        marketCapUsd: spotPriceQuote * 1_000_000 * item.quotePriceUsd,
         graduatedPoolReserves: gradLp
-          ? { reserveToken: gradLp.reserveToken, reserveMyrc: gradLp.reserveMyrc }
+          ? { reserveToken: gradLp.reserveToken, reserveQuote: gradLp.reserveMyrc }
           : null,
         quotes: {
-          tokensOutForMyrc: buyQuote,
-          myrcOutForTokens: sellQuote,
+          tokensOutForQuote: buyQuote,
+          quoteOutForTokens: sellQuote,
         },
       });
     }
@@ -425,9 +430,9 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         if (!quotedOut || quotedOut <= 0) {
           return textResult({ error: "Unable to compute live launch quote" }, true);
         }
-        const amountWei = parseFloorWei(amount, 18);
-        const minOutWei = (parseFloorWei(quotedOut, 18) * keepBps) / 10_000n;
-        const approveToken = isBuy ? myrcAddr : item.token;
+        const amountWei = parseFloorWei(amount, isBuy ? item.quoteDecimals : 18);
+        const minOutWei = (parseFloorWei(quotedOut, isBuy ? 18 : item.quoteDecimals) * keepBps) / 10_000n;
+        const approveToken = isBuy ? item.quoteToken : item.token;
         const target =
           item.graduated && item.graduatedPool !== ZERO_ADDR ? item.graduatedPool : lp;
         const txData =
@@ -452,11 +457,11 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         return textResult({
           chainId: TEIZA_NEXA_DEVNET.chainId,
           nonCustodial: true,
-          summary: `${isBuy ? "Buy" : "Sell"} ${item.symbol} (${item.graduated ? "Graduated Pool" : "Bonding Curve"})`,
+          summary: `${isBuy ? "Buy" : "Sell"} ${item.symbol} / ${item.quoteSymbol} (${item.graduated ? "Graduated Pool" : "Bonding Curve"})`,
           transactions: [
             {
               step: 1,
-              label: `Approve ${isBuy ? "MYRC" : item.symbol}`,
+              label: `Approve ${isBuy ? item.quoteSymbol : item.symbol}`,
               to: approveToken,
               value: "0x0",
               data: encodeFunctionData({

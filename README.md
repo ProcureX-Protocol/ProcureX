@@ -6,13 +6,14 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
 
 - **Sovereign FX StableSwap (`A=50`)**: Low slippage `MYRC/USDC` and `MYRC/USDT` corridors routed via `ProcureXRouter`.
 - **Dual Mode Compliance**: Open permissionless rails alongside ERC-3643 / SSDID identity gated pools (`SUKUK/MYRC`, `XAUm/MYRC`).
-- **V2.6 Bonding Curve & V3 Instant Launchpad**:
-  - Fixed immutable `1,000,000` supply ERC-20 deployment in one transaction.
-  - `70%` creator fee share paid strictly in `MYRC` (zero creator token dumping).
-  - `0.00%` price drop on graduation at `50,000 MYRC` (excess uncirculated tokens burned to `0xdead`, initial LP permanently locked at `0xdead`).
-  - Anti-snipe linear fee decay (`5%` to `1%` over 60s) and `5%` opening max wallet cap.
-  - Two-way `USDC` Auto Zap (`buyWithToken` and `sellToToken`) and permissionless post-graduation community LP.
-- **50 / 30 / 20 Protocol Flywheel**: Protocol fees route via `ProcureXTreasuryAndPrize` to Treasury (`50%`), Weekly No Loss Prize Pool (`30%`), and TWAP `TEIZA` Buyback & Burn (`20%`).
+- **V2.8 Multi-Quote & Stock/RWA Pairing Launchpad**:
+  - Whitelisted multi-quote pairing across `MYRC` (18 dec), `USDC` (6 dec), `TEIZA` (18 dec), `SUKUK` (18 dec, SSDID), `XAUm` (18 dec, SSDID), and future tokenized stocks.
+  - Fixed immutable `1,000,000` supply ERC-20 deployment via `ProcureXPoolFactory` in one transaction.
+  - `70%` creator fee share paid strictly in the **paired quote asset** (zero creator token dumping).
+  - `0.00%` price drop on graduation (excess uncirculated tokens burned to `0xdead`, initial LP permanently locked at `0xdead`).
+  - Anti-snipe linear fee decay (`5%` to `1%` over 60s) and `5%` cumulative opening max wallet cap.
+  - Two-way 2-hop and 3-hop Auto Zap (`buyWithToken` and `sellToToken`) with `minQuoteFromZap` MEV guard and permissionless post-graduation community LP.
+- **50 / 30 / 20 Protocol Flywheel**: Protocol fees route via `ProcureXTreasuryAndPrize` (`buybackAsset` gated) to Treasury (`50%` MYRC / `70%` non-MYRC), Weekly No Loss Prize Pool (`30%` per-token epochs), and TWAP `TEIZA` Buyback & Burn (`20%` MYRC only).
 - **1:1 Principal Protected Prize Vaults**: `MYRC`, `SUKUK`, and `XAUm` vaults with withdrawals always enabled even if deposits pause.
 - **AI & Agent Ready**: Dynamic `/llms.txt`, `/llms-full.txt`, and built-in non-custodial Streamable HTTP MCP server at `/api/mcp`.
 
@@ -37,9 +38,9 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
 | `ProcureXFaucet` | `0xD381b98d61A726bBFdED3d45d6a211102F81B304` |
 | `ProcureXPioneer` | `0x88D2e25222C594A3296aD45fA75e77807Bb918D0` |
 | `ProcureXRouter` | `0xD496f6FF5244c48940CFb32DAde0B57E657f6f3c` |
-| `ProcureXTreasuryAndPrize` | `0x2b80e970d656937d80e395507e59B838B4F04120` |
-| `ProcureXPoolFactory` | `0x61AA59235464A610D28ed9bc96ab516473A4109c` |
-| `ProcureXLaunchpad` V2.7 | `0xE2341DF714490966be3Fb0B15b53EC4fF7aC231f` |
+| `ProcureXTreasuryAndPrize` V2.8 | `0xE1E7d510E93Eb6692793319EE662aF54c9942ed9` |
+| `ProcureXPoolFactory` V2.8 | `0xCD0a9E91e086E4Be6F9bb344B78C5b0851468Ea3` |
+| `ProcureXLaunchpad` V2.8 | `0x0f3f02e880068be1A8db888ddAc57b0d57b32412` |
 | `ProcureXBuyback` | `0x5375061A77cF15931aDF6Ec3078138cE61D42E19` |
 | Pool `myrc-usdc` | `0x581f447920D7e8E34e3F7CC5C84FAC913C314fEF` |
 | Pool `myrc-usdt` | `0xB47bDC8a47c8EC55477468d995759aD3f2a69400` |

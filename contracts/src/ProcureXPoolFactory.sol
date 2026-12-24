@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {LaunchToken} from "./LaunchToken.sol";
 import {ProcureXGraduatedPool} from "./ProcureXGraduatedPool.sol";
 import {Ownable2Step} from "./SecurityBase.sol";
 
-/// @title ProcureXPoolFactory
-/// @notice EIP-170-friendly factory deploying Pons-style quote-only MYRC fee pools for ProcureXLaunchpad V2/V3.
+/// @title ProcureXPoolFactory (V2.8 Multi-Quote)
+/// @notice EIP-170-friendly factory deploying quote-only fee pools for ProcureXLaunchpad V2.8.
 contract ProcureXPoolFactory is Ownable2Step {
     address public launchpad;
 
@@ -13,8 +14,9 @@ contract ProcureXPoolFactory is Ownable2Step {
     event PoolCreated(
         address indexed pool,
         address indexed token,
-        address indexed myrc,
-        address creatorFeeRecipient
+        address indexed quoteToken,
+        address creatorFeeRecipient,
+        bool complianceGated
     );
 
     modifier onlyLaunchpad() {
@@ -28,21 +30,34 @@ contract ProcureXPoolFactory is Ownable2Step {
         emit LaunchpadUpdated(_launchpad);
     }
 
+    function createLaunchToken(
+        string calldata name_,
+        string calldata symbol_,
+        uint256 totalSupply_,
+        address mintTo
+    ) external onlyLaunchpad returns (address tokenAddr) {
+        tokenAddr = address(new LaunchToken(name_, symbol_, totalSupply_, mintTo));
+    }
+
     function createGraduatedPool(
         address token,
-        address myrc,
+        address quoteToken,
         address creatorFeeRecipient,
-        address treasuryPrize
+        address treasuryPrize,
+        address complianceRegistry,
+        bool complianceGated
     ) external onlyLaunchpad returns (address poolAddr) {
         ProcureXGraduatedPool pool = new ProcureXGraduatedPool(
             token,
-            myrc,
+            quoteToken,
             creatorFeeRecipient,
             treasuryPrize,
             msg.sender,
-            owner
+            owner,
+            complianceRegistry,
+            complianceGated
         );
         poolAddr = address(pool);
-        emit PoolCreated(poolAddr, token, myrc, creatorFeeRecipient);
+        emit PoolCreated(poolAddr, token, quoteToken, creatorFeeRecipient, complianceGated);
     }
 }

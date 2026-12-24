@@ -7,17 +7,20 @@ import { fmtNum, shortAddr } from "@/lib/format";
 import {
   executeLaunchCreateV2,
   executeLaunchInstantV3,
-  fetchLaunchFeeMyrc,
   fetchLiveLaunches,
+  fetchSupportedQuoteAssets,
   ONCHAIN_ADDRESSES,
   type LiveLaunchItem,
+  type QuoteAssetConfig,
 } from "@/lib/onchain";
+import type { TokenSymbol } from "@/lib/teiza";
 import { LaunchTokenLogo } from "./LaunchTokenLogo";
 import { useWallet } from "./WalletContext";
 
 interface LaunchTabProps {
   launches: LiveLaunchItem[];
   myrcBalance: number;
+  balances?: Partial<Record<TokenSymbol, number>>;
   onRefresh: () => Promise<void>;
   onSelectToken: (item: LiveLaunchItem) => void;
   onToast: (message: string, tone?: "accent" | "mono" | "success" | "danger") => void;
@@ -26,6 +29,7 @@ interface LaunchTabProps {
 export function LaunchTab({
   launches,
   myrcBalance,
+  balances,
   onRefresh,
   onSelectToken,
   onToast,
@@ -33,6 +37,8 @@ export function LaunchTab({
   const { address, isWatchOnly, onTeizaChain, getProvider, switchToTeiza, openModal } = useWallet();
 
   const [launchMode, setLaunchMode] = useState<"V2" | "V3">("V2");
+  const [quoteAssets, setQuoteAssets] = useState<QuoteAssetConfig[]>([]);
+  const [selectedQuoteAddr, setSelectedQuoteAddr] = useState<string>("");
   const [name, setName] = useState("");
   const [symbol, setSymbol] = useState("");
   const [description, setDescription] = useState("");
@@ -41,18 +47,34 @@ export function LaunchTab({
   const [initMyrcStr, setInitMyrcStr] = useState("0");
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
-  const [launchFeeMyrc, setLaunchFeeMyrc] = useState(25);
   const [pending, setPending] = useState(false);
 
   const configured = Boolean(ONCHAIN_ADDRESSES.launchpad);
-  const initMyrc = Number.parseFloat(initMyrcStr) || 0;
-  const totalNeededMyrc = launchFeeMyrc + initMyrc;
-  const insufficientMyrc = Boolean(address) && myrcBalance < totalNeededMyrc;
+  const activeQuote: QuoteAssetConfig | undefined =
+    quoteAssets.find((q) => q.address.toLowerCase() === selectedQuoteAddr.toLowerCase()) ?? quoteAssets[0];
+  const quoteSym = activeQuote?.symbol ?? "MYRC";
+  const quoteBal =
+    quoteSym === "MYRC"
+      ? (balances?.MYRC ?? myrcBalance)
+      : (balances?.[quoteSym as TokenSymbol] ?? 0);
+  const launchFeeQuote = activeQuote?.launchFee ?? 25;
+  const gradTarget = activeQuote?.graduationTarget ?? 50_000;
+  const maxCreatorBuy = activeQuote?.maxCreatorBuy ?? 5_000;
+  const minInstantLiq = activeQuote?.minInstantLiquidity ?? 5_000;
+  const isGated = Boolean(activeQuote?.complianceGated);
+
+  const initAmount = Number.parseFloat(initMyrcStr) || 0;
+  const totalNeeded = launchFeeQuote + initAmount;
+  const insufficientQuote = Boolean(address) && quoteBal < totalNeeded;
   const trimmedRecipient = feeRecipient.trim();
   const invalidRecipient = trimmedRecipient.length > 0 && !isAddress(trimmedRecipient);
 
   useEffect(() => {
-    fetchLaunchFeeMyrc().then(setLaunchFeeMyrc);
+    fetchSupportedQuoteAssets().then((list) => {
+      const enabled = list.filter((q) => q.enabled);
+      setQuoteAssets(enabled);
+      if (enabled.length > 0) setSelectedQuoteAddr(enabled[0].address);
+    });
   }, []);
 
   useEffect(() => {
@@ -84,12 +106,12 @@ export function LaunchTab({
       onToast("Enter token name and symbol", "danger");
       return;
     }
-    if (launchMode === "V3" && initMyrc < 5000) {
-      onToast("V3 Instant Pool requires at least 5,000 MYRC", "danger");
+    if (launchMode === "V3" && initAmount < minInstantLiq) {
+      onToast(`V3 Instant Pool requires at least ${fmtNum(minInstantLiq, minInstantLiq < 10 ? 2 : 0)} ${quoteSym}`, "danger");
       return;
     }
-    if (launchMode === "V2" && initMyrc > 5000) {
-      onToast("V2 atomic creator buy is capped at 5,000 MYRC", "danger");
+    if (launchMode === "V2" && initAmount > maxCreatorBuy) {
+      onToast(`V2 atomic creator buy is capped at ${fmtNum(maxCreatorBuy, maxCreatorBuy < 10 ? 2 : 0)} ${quoteSym}`, "danger");
       return;
     }
     if (invalidRecipient) {
@@ -134,7 +156,8 @@ export function LaunchTab({
           symbol.trim().toUpperCase(),
           metadataUri,
           feeRecipient.trim(),
-          initMyrc
+          initAmount,
+          activeQuote
         );
       } else {
         await executeLaunchCreateV2(
@@ -144,7 +167,8 @@ export function LaunchTab({
           symbol.trim().toUpperCase(),
           metadataUri,
           feeRecipient.trim(),
-          initMyrc
+          initAmount,
+          activeQuote
         );
       }
 
@@ -154,7 +178,7 @@ export function LaunchTab({
       setDescription("");
       setWebsite("");
       setFeeRecipient("");
-      setInitMyrcStr(launchMode === "V3" ? "5000" : "0");
+      setInitMyrcStr(launchMode === "V3" ? String(minInstantLiq) : "0");
       setLogoFile(null);
       const [fresh] = await Promise.all([fetchLiveLaunches(), onRefresh()]);
       const created =
@@ -180,8 +204,9 @@ export function LaunchTab({
             Launch a <span className="font-normal italic text-accentText">token</span>
           </h1>
           <p className="mt-3 text-[14px] leading-relaxed text-fgSecondary">
-            One transaction deploys an immutable 1,000,000 supply ERC-20, wires 70% MYRC creator
-            fees, enforces anti-snipe protection, and locks 100% of LP at{" "}
+            One transaction deploys an immutable 1,000,000 supply ERC-20 paired with{" "}
+            <span className="text-fg">MYRC, USDC, TEIZA, SUKUK, or XAUm</span> (ready for tokenized
+            stocks), pays 70% creator fees in the paired asset, and locks LP at{" "}
             <span className="text-fg">0xdead</span>.
           </p>
         </div>
@@ -284,9 +309,52 @@ export function LaunchTab({
               <h2 className="text-xl font-semibold tracking-tight text-fg">The market</h2>
             </div>
             <p className="mt-1.5 text-xs text-fgMuted">
-              Every launch pairs natively with <span className="text-fg">MYRC</span> (with 2-way USDC
-              Auto-Zap built in). Fixed immutable supply: <span className="text-fg">1,000,000</span>.
+              Choose your pairing asset (stablecoin, native token, RWA, or tokenized equity). Fixed immutable
+              supply: <span className="text-fg">1,000,000</span>.
             </p>
+
+            {quoteAssets.length > 0 && (
+              <div className="mt-4">
+                <div className="mb-2 text-[11px] font-medium text-fgMuted">Pair with quote asset</div>
+                <div className="flex flex-wrap gap-2">
+                  {quoteAssets.map((q) => {
+                    const selected = activeQuote?.address.toLowerCase() === q.address.toLowerCase();
+                    return (
+                      <button
+                        key={q.address}
+                        type="button"
+                        onClick={() => {
+                          setSelectedQuoteAddr(q.address);
+                          setInitMyrcStr(launchMode === "V3" ? String(q.minInstantLiquidity) : "0");
+                        }}
+                        className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
+                          selected
+                            ? "bg-cta text-ctaFg"
+                            : "bg-inset text-fgSecondary hover:bg-elevated hover:text-fg"
+                        }`}
+                      >
+                        <span>{q.symbol}</span>
+                        {q.complianceGated && (
+                          <span
+                            className={`rounded px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide ${
+                              selected ? "bg-ctaFg/15 text-ctaFg" : "bg-elevated text-fgMuted"
+                            }`}
+                          >
+                            SSDID
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+                {isGated && (
+                  <p className="mt-2 text-[11px] text-fgSecondary">
+                    {quoteSym} is an ERC-3643 compliance-gated asset. Creator, fee recipient, and traders must
+                    be SSDID verified on-chain.
+                  </p>
+                )}
+              </div>
+            )}
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
               <button
@@ -302,11 +370,11 @@ export function LaunchTab({
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-fg">V2 Bonding Curve</span>
                   <span className="text-[11px] font-semibold text-accentText tabular-nums">
-                    {fmtNum(launchFeeMyrc, 0)} MYRC
+                    {fmtNum(launchFeeQuote, launchFeeQuote < 1 ? 3 : 0)} {quoteSym}
                   </span>
                 </div>
                 <p className="mt-1.5 text-xs text-fgSecondary">
-                  Auto-graduates at 50,000 MYRC into a 0xdead-locked pool with 0.00% price drop.
+                  Auto-graduates at {fmtNum(gradTarget, gradTarget < 10 ? 2 : 0)} {quoteSym} into a 0xdead-locked pool with 0.00% price drop.
                 </p>
               </button>
 
@@ -314,7 +382,7 @@ export function LaunchTab({
                 type="button"
                 onClick={() => {
                   setLaunchMode("V3");
-                  setInitMyrcStr("5000");
+                  setInitMyrcStr(String(minInstantLiq));
                 }}
                 className={`rounded-xl p-4 text-left transition ${
                   launchMode === "V3" ? "bg-accentSoft" : "bg-inset hover:bg-elevated"
@@ -322,10 +390,12 @@ export function LaunchTab({
               >
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-semibold text-fg">V3 Instant Pool</span>
-                  <span className="text-[11px] font-semibold text-accentText">5,000+ MYRC</span>
+                  <span className="text-[11px] font-semibold text-accentText tabular-nums">
+                    {fmtNum(minInstantLiq, minInstantLiq < 10 ? 2 : 0)}+ {quoteSym}
+                  </span>
                 </div>
                 <p className="mt-1.5 text-xs text-fgSecondary">
-                  Skips the curve and deploys directly into a permanently locked pool from block 1.
+                  Skips the curve and deploys directly into a permanently locked {quoteSym} pool from block 1.
                 </p>
               </button>
             </div>
@@ -338,8 +408,8 @@ export function LaunchTab({
               <h2 className="text-xl font-semibold tracking-tight text-fg">Fees &amp; recipient</h2>
             </div>
             <p className="mt-1.5 text-xs text-fgMuted">
-              1.00% swap fee charged strictly in <span className="text-fg">MYRC</span> (never dumps your
-              token). 70% goes to your wallet; 30% fuels the 50/30/20 Treasury, Prize &amp; Buyback flywheel.
+              1.00% swap fee charged strictly in <span className="text-fg">{quoteSym}</span> (never dumps your
+              token). 70% goes directly to your wallet in {quoteSym}; 30% fuels protocol prizes &amp; liquidity.
             </p>
             <input
               type="text"
@@ -390,9 +460,13 @@ export function LaunchTab({
             <div className="mt-4 rounded-xl bg-inset p-4">
               <div className="flex items-center justify-between text-xs text-fgMuted">
                 <span>
-                  {launchMode === "V3" ? "Minimum 5,000 MYRC" : "Atomic creator buy (cap 5,000 MYRC)"}
+                  {launchMode === "V3"
+                    ? `Minimum ${fmtNum(minInstantLiq, minInstantLiq < 10 ? 2 : 0)} ${quoteSym}`
+                    : `Atomic creator buy (cap ${fmtNum(maxCreatorBuy, maxCreatorBuy < 10 ? 2 : 0)} ${quoteSym})`}
                 </span>
-                <span className="tabular-nums">Balance: {fmtNum(myrcBalance, 2)} MYRC</span>
+                <span className="tabular-nums">
+                  Balance: {fmtNum(quoteBal, quoteBal < 10 ? 3 : 2)} {quoteSym}
+                </span>
               </div>
               <input
                 type="number"
@@ -402,18 +476,19 @@ export function LaunchTab({
                 className="mt-2 w-full bg-transparent text-3xl font-medium tracking-tight text-fg placeholder:text-fgMuted focus:outline-none tabular-nums"
               />
               <div className="mt-3 flex flex-wrap gap-1.5">
-                {(launchMode === "V3" ? ["5000", "10000", "25000", "50000"] : ["0", "500", "2000", "5000"]).map(
-                  (preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setInitMyrcStr(preset)}
-                      className="rounded-lg bg-surface px-3 py-1.5 text-[11px] font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg tabular-nums"
-                    >
-                      {Number(preset).toLocaleString()} MYRC
-                    </button>
-                  )
-                )}
+                {(launchMode === "V3"
+                  ? [minInstantLiq, minInstantLiq * 2, minInstantLiq * 5]
+                  : [0, Number((maxCreatorBuy * 0.1).toFixed(3)), Number((maxCreatorBuy * 0.5).toFixed(3)), maxCreatorBuy]
+                ).map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setInitMyrcStr(String(preset))}
+                    className="rounded-lg bg-surface px-3 py-1.5 text-[11px] font-medium text-fgSecondary transition hover:bg-elevated hover:text-fg tabular-nums"
+                  >
+                    {fmtNum(preset, preset > 0 && preset < 1 ? 3 : 0)} {quoteSym}
+                  </button>
+                ))}
               </div>
             </div>
           </div>
@@ -438,7 +513,10 @@ export function LaunchTab({
               <div className="truncate text-[15px] font-semibold text-fg">
                 {name.trim() || "Your token"}
               </div>
-              <div className="text-xs text-fgMuted">{symbol.trim() || "SYMBOL"} / MYRC</div>
+              <div className="text-xs text-fgMuted">
+                {symbol.trim() || "SYMBOL"} / {quoteSym}
+                {isGated ? " · SSDID" : ""}
+              </div>
               <div className="mt-1 inline-flex rounded bg-accentSoft px-2 py-0.5 text-[10px] font-semibold text-accentText">
                 {launchMode === "V3" ? "V3 Instant Locked" : "V2 Bonding Curve"}
               </div>
@@ -452,28 +530,30 @@ export function LaunchTab({
             </div>
             <div className="flex items-center justify-between">
               <span className="text-fgMuted">Trading fee</span>
-              <span className="font-semibold text-fg tabular-nums">1.00% (MYRC)</span>
+              <span className="font-semibold text-fg tabular-nums">1.00% ({quoteSym})</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-fgMuted">Creator share</span>
-              <span className="font-semibold text-accentText">70% MYRC</span>
+              <span className="font-semibold text-accentText">70% {quoteSym}</span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-fgMuted">Launch fee</span>
               <span className="font-semibold text-fg tabular-nums">
-                {fmtNum(launchFeeMyrc, 0)} MYRC
+                {fmtNum(launchFeeQuote, launchFeeQuote < 1 ? 3 : 0)} {quoteSym}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-fgMuted">
                 {launchMode === "V3" ? "Initial pool" : "First buy"}
               </span>
-              <span className="font-semibold text-fg tabular-nums">{fmtNum(initMyrc, 0)} MYRC</span>
+              <span className="font-semibold text-fg tabular-nums">
+                {fmtNum(initAmount, initAmount > 0 && initAmount < 1 ? 3 : 0)} {quoteSym}
+              </span>
             </div>
             <div className="flex items-center justify-between pt-2 text-[13px]">
               <span className="font-medium text-fg">Total needed</span>
               <span className="font-semibold text-fg tabular-nums">
-                {fmtNum(totalNeededMyrc, 0)} MYRC
+                {fmtNum(totalNeeded, totalNeeded < 10 ? 3 : 0)} {quoteSym}
               </span>
             </div>
           </div>
@@ -485,12 +565,12 @@ export function LaunchTab({
               !configured ||
               !name.trim() ||
               !symbol.trim() ||
-              insufficientMyrc ||
+              insufficientQuote ||
               invalidRecipient
             }
             onClick={handleLaunch}
             className={`mt-4 flex h-12 w-full items-center justify-center rounded-xl text-[13px] font-semibold transition ${
-              insufficientMyrc || invalidRecipient
+              insufficientQuote || invalidRecipient
                 ? "cursor-not-allowed bg-dangerSoft text-dangerText"
                 : pending || !configured || !name.trim() || !symbol.trim()
                   ? "cursor-not-allowed bg-elevated text-fgMuted"
@@ -501,11 +581,11 @@ export function LaunchTab({
               ? "Deploying on TEIZA NEXA…"
               : invalidRecipient
                 ? "Invalid fee recipient address"
-                : insufficientMyrc
-                  ? `Insufficient MYRC (${fmtNum(myrcBalance, 0)})`
+                : insufficientQuote
+                  ? `Insufficient ${quoteSym} (${fmtNum(quoteBal, quoteBal < 10 ? 3 : 0)})`
                   : launchMode === "V3"
-                    ? "Deploy Instant Pool (V3)"
-                    : "Launch Token (V2)"}
+                    ? `Deploy ${quoteSym} Instant Pool (V3)`
+                    : `Launch ${symbol.trim() || "Token"} / ${quoteSym}`}
           </button>
         </aside>
       </div>
@@ -533,7 +613,10 @@ export function LaunchTab({
                     />
                     <div>
                       <div className="text-[13px] font-semibold text-fg">{item.name}</div>
-                      <div className="text-[11px] text-fgMuted">{item.symbol} / MYRC</div>
+                      <div className="text-[11px] text-fgMuted">
+                        {item.symbol} / {item.quoteSymbol}
+                        {item.complianceGated ? " · SSDID" : ""}
+                      </div>
                     </div>
                   </div>
                   <span className="text-[11px] font-medium text-accentText tabular-nums">

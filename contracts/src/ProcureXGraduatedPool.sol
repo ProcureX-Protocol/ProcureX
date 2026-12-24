@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {IComplianceRegistry} from "./ComplianceRegistry.sol";
 import {FullMath, Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol";
 
 /// @title ProcureXGraduatedPool
-/// @notice Pons-style constant-product pool with a strict QUOTE-ONLY (MYRC) fee hook.
-///         - Creators earn 70% of swap fees strictly in clean MYRC (zero creator token dumping!)
-///         - Protocol earns 30% of swap fees in clean MYRC -> ProcureXTreasuryAndPrize (60/40 split)
-///         - 100% of LP shares permanently locked at 0xdead on graduation / V3 instant launch
+/// @notice V2.8 multi-quote constant-product pool with a strict QUOTE-ONLY fee hook.
+///         - Creators earn 70% of swap fees strictly in the paired quote asset (MYRC, USDC, TEIZA, RWA, or Stock)
+///         - Protocol earns 30% of swap fees in the quote asset -> ProcureXTreasuryAndPrize
+///         - Optional ERC-3643 / SSDID compliance gating for regulated RWA and tokenized stock pairings
+///         - 100% of initial LP shares permanently locked at 0xdead on graduation / V3 instant launch
 contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
     address public immutable token;
-    address public immutable myrc;
+    address public immutable myrc; // quote asset (kept named `myrc` for ABI backward compatibility)
     address public creatorFeeRecipient;
     address public immutable treasuryPrize;
     address public immutable launchpad;
+    address public immutable complianceRegistry;
+    bool public immutable complianceGated;
 
     uint16 public constant FEE_BPS = 100; // 1.00% quote-only fee
     uint16 public constant CREATOR_FEE_SHARE_BPS = 7_000; // 70% creator / 30% protocol
@@ -69,30 +73,47 @@ contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
 
     constructor(
         address _token,
-        address _myrc,
+        address _quoteToken,
         address _creatorFeeRecipient,
         address _treasuryPrize,
         address _launchpad,
-        address _initialOwner
+        address _initialOwner,
+        address _complianceRegistry,
+        bool _complianceGated
     ) {
         require(
             _token != address(0) &&
-                _myrc != address(0) &&
-                _token != _myrc &&
+                _quoteToken != address(0) &&
+                _token != _quoteToken &&
                 _creatorFeeRecipient != address(0) &&
                 _treasuryPrize != address(0) &&
                 _launchpad != address(0) &&
                 _initialOwner != address(0),
             "INVALID_PARAMS"
         );
+        if (_complianceGated) {
+            require(_complianceRegistry != address(0), "ZERO_REGISTRY");
+        }
         token = _token;
-        myrc = _myrc;
+        myrc = _quoteToken;
         creatorFeeRecipient = _creatorFeeRecipient;
         treasuryPrize = _treasuryPrize;
         launchpad = _launchpad;
+        complianceRegistry = _complianceRegistry;
+        complianceGated = _complianceGated;
         if (_initialOwner != msg.sender) {
             owner = _initialOwner;
             emit OwnershipTransferred(msg.sender, _initialOwner);
+        }
+    }
+
+    function quoteToken() external view returns (address) {
+        return myrc;
+    }
+
+    function _requireCompliant(address account) internal view {
+        if (complianceGated) {
+            require(IComplianceRegistry(complianceRegistry).isVerified(account), "COMPLIANCE_REQUIRED");
         }
     }
 
@@ -163,6 +184,8 @@ contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
         require(tokenIn == token || tokenIn == myrc, "INVALID_TOKEN");
         require(amountIn > 0, "ZERO_INPUT");
         require(reserveToken > 0 && reserveMyrc > 0, "EMPTY_RESERVES");
+        if (msg.sender != launchpad) _requireCompliant(msg.sender);
+        if (recipient != launchpad) _requireCompliant(recipient);
 
         uint256 oldT = reserveToken;
         uint256 oldM = reserveMyrc;
@@ -230,6 +253,7 @@ contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
     function updateCreatorFeeRecipient(address newRecipient) external {
         require(msg.sender == creatorFeeRecipient, "ONLY_CREATOR_RECIPIENT");
         require(newRecipient != address(0), "ZERO_ADDRESS");
+        _requireCompliant(newRecipient);
         address prev = creatorFeeRecipient;
         creatorFeeRecipient = newRecipient;
         emit CreatorFeeRecipientUpdated(prev, newRecipient);
@@ -247,6 +271,8 @@ contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
         require(totalShares > 0, "NOT_SEEDED");
         require(recipient != address(0), "ZERO_RECIPIENT");
         require(tokenDesired > 0 && myrcDesired > 0, "ZERO_AMOUNT");
+        _requireCompliant(msg.sender);
+        _requireCompliant(recipient);
 
         uint256 optimalM = FullMath.mulDiv(tokenDesired, reserveMyrc, reserveToken);
         if (optimalM <= myrcDesired) {
@@ -289,6 +315,8 @@ contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
         require(recipient != address(0), "ZERO_RECIPIENT");
         require(shareAmount > 0, "ZERO_AMOUNT");
         require(shares[msg.sender] >= shareAmount, "INSUFFICIENT_SHARES");
+        _requireCompliant(msg.sender);
+        _requireCompliant(recipient);
 
         amtT = FullMath.mulDiv(shareAmount, reserveToken, totalShares);
         amtM = FullMath.mulDiv(shareAmount, reserveMyrc, totalShares);

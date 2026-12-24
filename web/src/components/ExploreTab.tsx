@@ -127,25 +127,37 @@ export function ExploreTab({
 
   const allRows = useMemo<MarketRow[]>(() => {
     const launchRows: MarketRow[] = launches.map((item) => {
-      const launchPx = 15_000 / 1_000_000;
+      const launchPx = item.virtualQuote / 1_000_000;
       const curPx = item.graduated
-        ? (15_000 + 50_000) / 430_769
-        : (15_000 + item.realMyrc) / Math.max(1, item.tokensRemaining + 200_000);
+        ? (item.virtualQuote + item.graduationTarget) / 430_769
+        : (item.virtualQuote + item.realQuote) / Math.max(1, item.tokensRemaining + 200_000);
       const changePct = launchPx > 0 ? ((curPx - launchPx) / launchPx) * 100 : 0;
+      const qSym = item.quoteSymbol;
+      const qDecFmt = item.realQuote < 10 ? 3 : 0;
+      const volDecFmt = item.volumeQuote < 10 ? 3 : 0;
+      const qFilterTag = (["MYRC", "USDC", "SUKUK", "XAUm"].includes(qSym) ? qSym : "MYRC") as QuoteFilter;
       return {
         kind: "launch",
         id: `launch-${item.token}`,
         name: item.name,
         symbol: item.symbol,
-        pairLabel: `${item.symbol} / MYRC`,
-        quoteBadge: item.graduated ? (item.v3Instant ? "V3 Instant" : "Locked Pool") : "Bonding Curve",
-        subline: `70% MYRC → ${shortAddr(item.creatorFeeRecipient)}`,
-        category: item.graduated ? "GRADUATED" : "LAUNCHES",
-        quotes: ["MYRC", "USDC"],
-        primaryValue: item.graduated ? Math.max(item.volumeMyrc, 50_000) * 0.2252 : item.realMyrc * 0.2252,
-        primaryLabel: item.graduated ? `${fmtNum(item.volumeMyrc, 0)} MYRC` : `${fmtNum(item.realMyrc, 0)} MYRC`,
-        volumeValue: item.volumeMyrc * 0.2252,
-        volumeLabel: `${fmtNum(item.volumeMyrc, 0)} MYRC`,
+        pairLabel: `${item.symbol} / ${qSym}`,
+        quoteBadge: item.complianceGated
+          ? "SSDID RWA"
+          : item.graduated
+            ? item.v3Instant
+              ? "V3 Instant"
+              : "Locked Pool"
+            : `${qSym} Curve`,
+        subline: `70% ${qSym} → ${shortAddr(item.creatorFeeRecipient)}`,
+        category: item.complianceGated ? "RWA" : item.graduated ? "GRADUATED" : "LAUNCHES",
+        quotes: qFilterTag === "USDC" ? ["USDC", "MYRC"] : [qFilterTag, "USDC"],
+        primaryValue: (item.graduated ? Math.max(item.volumeQuote, item.graduationTarget) : item.realQuote) * item.quotePriceUsd,
+        primaryLabel: item.graduated
+          ? `${fmtNum(item.volumeQuote, volDecFmt)} ${qSym}`
+          : `${fmtNum(item.realQuote, qDecFmt)} ${qSym}`,
+        volumeValue: item.volumeQuote * item.quotePriceUsd,
+        volumeLabel: `${fmtNum(item.volumeQuote, volDecFmt)} ${qSym}`,
         progressPct: item.progressPct,
         statusLabel: item.graduated ? "Graduated" : `${item.progressPct.toFixed(1)}% curve`,
         changePct,
@@ -235,18 +247,21 @@ export function ExploreTab({
         (a.volumeMyrc * 0.2252 + a.realMyrc * 0.2252)
     );
     const launchSlice = sortedLaunches.slice(0, 10).map((item) => {
-      const launchPx = 15_000 / 1_000_000;
+      const launchPx = item.virtualQuote / 1_000_000;
       const curPx = item.graduated
-        ? (15_000 + 50_000) / 430_769
-        : (15_000 + item.realMyrc) / Math.max(1, item.tokensRemaining + 200_000);
+        ? (item.virtualQuote + item.graduationTarget) / 430_769
+        : (item.virtualQuote + item.realQuote) / Math.max(1, item.tokensRemaining + 200_000);
       const changePct = launchPx > 0 ? ((curPx - launchPx) / launchPx) * 100 : 0;
+      const qSym = item.quoteSymbol;
       return {
         kind: "launch" as const,
         key: `tr-l-${item.token}`,
         name: item.name,
         symbol: item.symbol,
-        badge: item.graduated ? "Locked" : "Curve",
-        metric: item.graduated ? `${fmtNum(item.volumeMyrc, 0)} MYRC` : `${fmtNum(item.realMyrc, 0)} MYRC`,
+        badge: item.complianceGated ? "SSDID" : item.graduated ? "Locked" : `${qSym}`,
+        metric: item.graduated
+          ? `${fmtNum(item.volumeQuote, item.volumeQuote < 10 ? 3 : 0)} ${qSym}`
+          : `${fmtNum(item.realQuote, item.realQuote < 10 ? 3 : 0)} ${qSym}`,
         changePct,
         image: item.meta.image,
         spark: makeSpark(item.symbol, changePct >= 0 ? 1.5 : -1.2),

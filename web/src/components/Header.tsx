@@ -70,18 +70,18 @@ export function Header({
       }
   > = [
     ...launches.map((item) => {
-      const launchPx = 15_000 / 1_000_000;
+      const launchPx = item.virtualQuote / 1_000_000;
       const curPx = item.graduated
-        ? (15_000 + 50_000) / 430_769
-        : (15_000 + item.realMyrc) / Math.max(1, item.tokensRemaining + 200_000);
+        ? (item.virtualQuote + item.graduationTarget) / 430_769
+        : (item.virtualQuote + item.realQuote) / Math.max(1, item.tokensRemaining + 200_000);
       const changePct = launchPx > 0 ? ((curPx - launchPx) / launchPx) * 100 : 0;
       return {
         kind: "launch" as const,
         key: `launch-${item.token}`,
-        symbol: item.symbol,
+        symbol: `${item.symbol}/${item.quoteSymbol}`,
         metric: item.graduated
-          ? `${fmtNum(item.volumeMyrc, 0)} MYRC`
-          : `${fmtNum(item.realMyrc, 0)} MYRC`,
+          ? `${fmtNum(item.volumeQuote, item.volumeQuote < 10 ? 3 : 0)} ${item.quoteSymbol}`
+          : `${fmtNum(item.realQuote, item.realQuote < 10 ? 3 : 0)} ${item.quoteSymbol}`,
         changePct,
         item,
       };

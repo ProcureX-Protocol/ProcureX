@@ -990,6 +990,31 @@ const LAUNCHPAD_ABI = [
   },
   {
     type: "function",
+    name: "getSupportedQuotes",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "quotes", type: "address[]" },
+      {
+        name: "configs",
+        type: "tuple[]",
+        components: [
+          { name: "enabled", type: "bool" },
+          { name: "complianceGated", type: "bool" },
+          { name: "decimals", type: "uint8" },
+          { name: "symbol", type: "string" },
+          { name: "virtualQuote", type: "uint256" },
+          { name: "graduationTarget", type: "uint256" },
+          { name: "maxCreatorBuy", type: "uint256" },
+          { name: "minInstantLiquidity", type: "uint256" },
+          { name: "launchFee", type: "uint256" },
+          { name: "maxLaunchFee", type: "uint256" },
+        ],
+      },
+    ],
+  },
+  {
+    type: "function",
     name: "getLaunch",
     stateMutability: "view",
     inputs: [{ name: "token", type: "address" }],
@@ -998,16 +1023,20 @@ const LAUNCHPAD_ABI = [
         type: "tuple",
         components: [
           { name: "token", type: "address" },
+          { name: "quoteToken", type: "address" },
           { name: "creator", type: "address" },
           { name: "creatorFeeRecipient", type: "address" },
           { name: "name", type: "string" },
           { name: "symbol", type: "string" },
           { name: "metadataURI", type: "string" },
-          { name: "realMyrc", type: "uint256" },
+          { name: "realQuote", type: "uint256" },
+          { name: "virtualQuote", type: "uint256" },
+          { name: "graduationTarget", type: "uint256" },
           { name: "tokensRemaining", type: "uint256" },
-          { name: "volumeMyrc", type: "uint256" },
+          { name: "volumeQuote", type: "uint256" },
           { name: "graduated", type: "bool" },
           { name: "v3Instant", type: "bool" },
+          { name: "complianceGated", type: "bool" },
           { name: "graduatedPool", type: "address" },
           { name: "createdAt", type: "uint64" },
         ],
@@ -1027,16 +1056,20 @@ const LAUNCHPAD_ABI = [
         type: "tuple[]",
         components: [
           { name: "token", type: "address" },
+          { name: "quoteToken", type: "address" },
           { name: "creator", type: "address" },
           { name: "creatorFeeRecipient", type: "address" },
           { name: "name", type: "string" },
           { name: "symbol", type: "string" },
           { name: "metadataURI", type: "string" },
-          { name: "realMyrc", type: "uint256" },
+          { name: "realQuote", type: "uint256" },
+          { name: "virtualQuote", type: "uint256" },
+          { name: "graduationTarget", type: "uint256" },
           { name: "tokensRemaining", type: "uint256" },
-          { name: "volumeMyrc", type: "uint256" },
+          { name: "volumeQuote", type: "uint256" },
           { name: "graduated", type: "bool" },
           { name: "v3Instant", type: "bool" },
+          { name: "complianceGated", type: "bool" },
           { name: "graduatedPool", type: "address" },
           { name: "createdAt", type: "uint64" },
         ],
@@ -1069,9 +1102,26 @@ const LAUNCHPAD_ABI = [
   },
   {
     type: "function",
+    name: "claimableCreatorFeesByToken",
+    stateMutability: "view",
+    inputs: [
+      { name: "account", type: "address" },
+      { name: "quoteToken", type: "address" },
+    ],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "claimCreatorFees",
     stateMutability: "nonpayable",
     inputs: [],
+    outputs: [{ name: "amt", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "claimCreatorFeesFor",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "quoteToken", type: "address" }],
     outputs: [{ name: "amt", type: "uint256" }],
   },
   {
@@ -1098,6 +1148,42 @@ const LAUNCHPAD_ABI = [
     outputs: [
       { name: "myrcOut", type: "uint256" },
       { name: "feeMyrc", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "launchAndBuyWithQuote",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "quoteToken", type: "address" },
+      { name: "name_", type: "string" },
+      { name: "symbol_", type: "string" },
+      { name: "metadataURI_", type: "string" },
+      { name: "feeRecipient_", type: "address" },
+      { name: "initialBuyQuote", type: "uint256" },
+      { name: "deadline", type: "uint256" },
+    ],
+    outputs: [
+      { name: "token", type: "address" },
+      { name: "tokensBought", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "launchInstantPoolWithQuote",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "quoteToken", type: "address" },
+      { name: "name_", type: "string" },
+      { name: "symbol_", type: "string" },
+      { name: "metadataURI_", type: "string" },
+      { name: "feeRecipient_", type: "address" },
+      { name: "initialQuoteLiquidity", type: "uint256" },
+      { name: "deadline", type: "uint256" },
+    ],
+    outputs: [
+      { name: "token", type: "address" },
+      { name: "poolAddr", type: "address" },
     ],
   },
   {
@@ -1399,46 +1485,154 @@ export async function fetchLaunchFeeMyrc(): Promise<number> {
   }
 }
 
+export interface QuoteAssetConfig {
+  address: Address;
+  symbol: string;
+  decimals: number;
+  enabled: boolean;
+  complianceGated: boolean;
+  virtualQuote: number;
+  graduationTarget: number;
+  maxCreatorBuy: number;
+  minInstantLiquidity: number;
+  launchFee: number;
+  priceUsd: number;
+}
+
+export function resolveQuoteMeta(quoteAddr: Address | string): {
+  symbol: TokenSymbol;
+  decimals: number;
+  priceUsd: number;
+} {
+  const lower = quoteAddr.toLowerCase();
+  for (const sym of Object.keys(ONCHAIN_ADDRESSES.tokens) as TokenSymbol[]) {
+    const addr = ONCHAIN_ADDRESSES.tokens[sym];
+    if (addr && addr.toLowerCase() === lower) {
+      return {
+        symbol: sym,
+        decimals: TEIZA_TOKENS[sym].decimals,
+        priceUsd: TEIZA_TOKENS[sym].priceUsd,
+      };
+    }
+  }
+  return { symbol: "MYRC", decimals: 18, priceUsd: TEIZA_TOKENS.MYRC.priceUsd };
+}
+
+export async function fetchSupportedQuoteAssets(): Promise<QuoteAssetConfig[]> {
+  const lp = ONCHAIN_ADDRESSES.launchpad;
+  const fallback: QuoteAssetConfig[] = ONCHAIN_ADDRESSES.tokens.MYRC
+    ? [
+        {
+          address: ONCHAIN_ADDRESSES.tokens.MYRC,
+          symbol: "MYRC",
+          decimals: 18,
+          enabled: true,
+          complianceGated: false,
+          virtualQuote: 15_000,
+          graduationTarget: 50_000,
+          maxCreatorBuy: 5_000,
+          minInstantLiquidity: 5_000,
+          launchFee: 25,
+          priceUsd: TEIZA_TOKENS.MYRC.priceUsd,
+        },
+      ]
+    : [];
+  if (!lp) return fallback;
+  try {
+    const [addrs, configs] = await publicClient.readContract({
+      address: lp,
+      abi: LAUNCHPAD_ABI,
+      functionName: "getSupportedQuotes",
+    });
+    const out: QuoteAssetConfig[] = [];
+    for (let i = 0; i < addrs.length; i++) {
+      const c = configs[i];
+      const meta = resolveQuoteMeta(addrs[i]);
+      const d = Number(c.decimals || meta.decimals);
+      out.push({
+        address: addrs[i],
+        symbol: c.symbol || meta.symbol,
+        decimals: d,
+        enabled: c.enabled,
+        complianceGated: c.complianceGated,
+        virtualQuote: Number(formatUnits(c.virtualQuote, d)),
+        graduationTarget: Number(formatUnits(c.graduationTarget, d)),
+        maxCreatorBuy: Number(formatUnits(c.maxCreatorBuy, d)),
+        minInstantLiquidity: Number(formatUnits(c.minInstantLiquidity, d)),
+        launchFee: Number(formatUnits(c.launchFee, d)),
+        priceUsd: meta.priceUsd,
+      });
+    }
+    return out.length > 0 ? out : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 export interface LiveLaunchItem {
   token: Address;
+  quoteToken: Address;
+  quoteSymbol: string;
+  quoteDecimals: number;
+  quotePriceUsd: number;
   creator: Address;
   creatorFeeRecipient: Address;
   name: string;
   symbol: string;
   metadataURI: string;
   meta: ParsedLaunchMeta;
+  realQuote: number;
+  virtualQuote: number;
+  graduationTarget: number;
+  volumeQuote: number;
   realMyrc: number;
   tokensRemaining: number;
   volumeMyrc: number;
   graduated: boolean;
   v3Instant: boolean;
+  complianceGated: boolean;
   graduatedPool: Address;
   createdAt: number;
   progressPct: number;
   activeBuyFeeBps: number;
   poolCreatorFeesMyrc: number;
+  poolCreatorFeesQuote: number;
 }
 
 interface RawLaunchStruct {
   token: Address;
+  quoteToken: Address;
   creator: Address;
   creatorFeeRecipient: Address;
   name: string;
   symbol: string;
   metadataURI: string;
-  realMyrc: bigint;
+  realQuote: bigint;
+  virtualQuote: bigint;
+  graduationTarget: bigint;
   tokensRemaining: bigint;
-  volumeMyrc: bigint;
+  volumeQuote: bigint;
   graduated: boolean;
   v3Instant: boolean;
+  complianceGated: boolean;
   graduatedPool: Address;
   createdAt: bigint;
 }
 
 async function hydrateLaunchStruct(lp: Address, r: RawLaunchStruct): Promise<LiveLaunchItem> {
-  const realMyrc = Number(formatUnits(r.realMyrc, 18));
+  const qMeta = resolveQuoteMeta(r.quoteToken);
+  const qDec = qMeta.decimals;
+  const qPrice = qMeta.priceUsd;
+  const myrcUsd = TEIZA_TOKENS.MYRC.priceUsd || 0.2252;
+  const realQuote = Number(formatUnits(r.realQuote, qDec));
+  const virtualQuote = Number(formatUnits(r.virtualQuote, qDec));
+  const graduationTarget = Number(formatUnits(r.graduationTarget, qDec));
+  const volumeQuote = Number(formatUnits(r.volumeQuote, qDec));
+  const realMyrcEq = (realQuote * qPrice) / myrcUsd;
+  const volumeMyrcEq = (volumeQuote * qPrice) / myrcUsd;
+
   let activeBuyFeeBps = 100;
-  let poolCreatorFeesMyrc = 0;
+  let poolCreatorFeesQuote = 0;
   let creatorFeeRecipient = r.creatorFeeRecipient;
   const metaPromise = resolveLaunchMetadata(r.metadataURI);
 
@@ -1466,7 +1660,7 @@ async function hydrateLaunchStruct(lp: Address, r: RawLaunchStruct): Promise<Liv
       }),
     ]);
     if (cfRes.status === "fulfilled") {
-      poolCreatorFeesMyrc = Number(formatUnits(cfRes.value, 18));
+      poolCreatorFeesQuote = Number(formatUnits(cfRes.value, qDec));
     }
     if (recRes.status === "fulfilled" && recRes.value !== ZERO_ADDR) {
       creatorFeeRecipient = recRes.value;
@@ -1476,22 +1670,36 @@ async function hydrateLaunchStruct(lp: Address, r: RawLaunchStruct): Promise<Liv
 
   return {
     token: r.token,
+    quoteToken: r.quoteToken,
+    quoteSymbol: qMeta.symbol,
+    quoteDecimals: qDec,
+    quotePriceUsd: qPrice,
     creator: r.creator,
     creatorFeeRecipient,
     name: r.name,
     symbol: r.symbol,
     metadataURI: r.metadataURI,
     meta,
-    realMyrc,
+    realQuote,
+    virtualQuote: virtualQuote > 0 ? virtualQuote : 15_000,
+    graduationTarget: graduationTarget > 0 ? graduationTarget : 50_000,
+    volumeQuote,
+    realMyrc: realMyrcEq,
     tokensRemaining: Number(formatUnits(r.tokensRemaining, 18)),
-    volumeMyrc: Number(formatUnits(r.volumeMyrc, 18)),
+    volumeMyrc: volumeMyrcEq,
     graduated: r.graduated,
     v3Instant: r.v3Instant,
+    complianceGated: r.complianceGated,
     graduatedPool: r.graduatedPool,
     createdAt: Number(r.createdAt),
-    progressPct: r.graduated ? 100 : Math.min(100, (realMyrc / 50_000) * 100),
+    progressPct: r.graduated
+      ? 100
+      : graduationTarget > 0
+        ? Math.min(100, (realQuote / graduationTarget) * 100)
+        : 0,
     activeBuyFeeBps,
-    poolCreatorFeesMyrc,
+    poolCreatorFeesMyrc: (poolCreatorFeesQuote * qPrice) / myrcUsd,
+    poolCreatorFeesQuote,
   };
 }
 
@@ -1544,6 +1752,26 @@ export async function fetchCreatorClaimable(account: string): Promise<number> {
   }
 }
 
+export async function fetchCreatorClaimableForToken(
+  account: string,
+  quoteToken: Address,
+  quoteDecimals: number
+): Promise<number> {
+  const lp = ONCHAIN_ADDRESSES.launchpad;
+  if (!lp || !isAddress(account) || !isAddress(quoteToken)) return 0;
+  try {
+    const raw = await publicClient.readContract({
+      address: lp,
+      abi: LAUNCHPAD_ABI,
+      functionName: "claimableCreatorFeesByToken",
+      args: [account as Address, quoteToken],
+    });
+    return Number(formatUnits(raw, quoteDecimals));
+  } catch {
+    return 0;
+  }
+}
+
 export async function fetchLaunchBalance(tokenAddr: Address, account: string): Promise<number> {
   if (!isAddress(account)) return 0;
   try {
@@ -1559,19 +1787,18 @@ export async function fetchLaunchBalance(tokenAddr: Address, account: string): P
   }
 }
 
-export async function quoteLaunchBuy(item: LiveLaunchItem, myrcIn: number): Promise<number | null> {
+export async function quoteLaunchBuy(item: LiveLaunchItem, quoteIn: number): Promise<number | null> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  if (!lp || !myrcAddr || myrcIn <= 0) return null;
+  if (!lp || !item.quoteToken || quoteIn <= 0) return null;
   try {
-    const inWei = parseAmountFloor(myrcIn, 18);
+    const inWei = parseAmountFloor(quoteIn, item.quoteDecimals);
     if (inWei === 0n) return null;
     if (item.graduated && item.graduatedPool !== ZERO_ADDR) {
       const [out] = await publicClient.readContract({
         address: item.graduatedPool,
         abi: GRADUATED_POOL_ABI,
         functionName: "quoteOut",
-        args: [myrcAddr, inWei],
+        args: [item.quoteToken, inWei],
       });
       return Number(formatUnits(out, 18));
     }
@@ -1600,7 +1827,7 @@ export async function quoteLaunchSell(item: LiveLaunchItem, tokensIn: number): P
         functionName: "quoteOut",
         args: [item.token, inWei],
       });
-      return Number(formatUnits(out, 18));
+      return Number(formatUnits(out, item.quoteDecimals));
     }
     const [out] = await publicClient.readContract({
       address: lp,
@@ -1608,7 +1835,7 @@ export async function quoteLaunchSell(item: LiveLaunchItem, tokensIn: number): P
       functionName: "quoteSell",
       args: [item.token, inWei],
     });
-    return Number(formatUnits(out, 18));
+    return Number(formatUnits(out, item.quoteDecimals));
   } catch {
     return null;
   }
@@ -1621,34 +1848,28 @@ export async function executeLaunchCreateV2(
   symbol: string,
   metadataURI: string,
   feeRecipient: string,
-  initialBuyMyrc: number
+  initialBuyQuote: number,
+  quoteConfig?: QuoteAssetConfig
 ): Promise<string> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  if (!lp || !myrcAddr) throw new Error("ProcureXLaunchpad not configured.");
+  const qAddr = quoteConfig?.address ?? ONCHAIN_ADDRESSES.tokens.MYRC;
+  const qDec = quoteConfig?.decimals ?? 18;
+  const feeNum = quoteConfig?.launchFee ?? 25;
+  if (!lp || !qAddr) throw new Error("ProcureXLaunchpad not configured.");
   const rec = isAddress(feeRecipient) ? (feeRecipient as Address) : (account as Address);
-  const initWei = initialBuyMyrc > 0 ? parseUnits(initialBuyMyrc.toFixed(4), 18) : 0n;
-  let feeWei = 0n;
-  try {
-    feeWei = await publicClient.readContract({
-      address: lp,
-      abi: LAUNCHPAD_ABI,
-      functionName: "launchFeeMyrc",
-    });
-  } catch {
-    feeWei = parseUnits("25", 18);
-  }
+  const initWei = initialBuyQuote > 0 ? parseAmountFloor(initialBuyQuote, qDec) : 0n;
+  const feeWei = parseUnits(feeNum.toFixed(Math.min(qDec, 6)), qDec);
   const totalApprove = initWei + feeWei;
   if (totalApprove > 0n) {
-    await ensureAllowance(provider, account as Address, myrcAddr, lp, totalApprove);
+    await ensureAllowance(provider, account as Address, qAddr, lp, totalApprove);
   }
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
     address: lp,
     abi: LAUNCHPAD_ABI,
-    functionName: "launchAndBuy",
-    args: [name, symbol, metadataURI, rec, initWei, defaultDeadline()],
+    functionName: "launchAndBuyWithQuote",
+    args: [qAddr, name, symbol, metadataURI, rec, initWei, defaultDeadline()],
   });
   await publicClient.waitForTransactionReceipt({ hash });
   return hash;
@@ -1661,31 +1882,25 @@ export async function executeLaunchInstantV3(
   symbol: string,
   metadataURI: string,
   feeRecipient: string,
-  initialMyrcLiquidity: number
+  initialQuoteLiquidity: number,
+  quoteConfig?: QuoteAssetConfig
 ): Promise<string> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  if (!lp || !myrcAddr) throw new Error("ProcureXLaunchpad not configured.");
+  const qAddr = quoteConfig?.address ?? ONCHAIN_ADDRESSES.tokens.MYRC;
+  const qDec = quoteConfig?.decimals ?? 18;
+  const feeNum = quoteConfig?.launchFee ?? 25;
+  if (!lp || !qAddr) throw new Error("ProcureXLaunchpad not configured.");
   const rec = isAddress(feeRecipient) ? (feeRecipient as Address) : (account as Address);
-  const liqWei = parseUnits(initialMyrcLiquidity.toFixed(4), 18);
-  let feeWei = 0n;
-  try {
-    feeWei = await publicClient.readContract({
-      address: lp,
-      abi: LAUNCHPAD_ABI,
-      functionName: "launchFeeMyrc",
-    });
-  } catch {
-    feeWei = parseUnits("25", 18);
-  }
-  await ensureAllowance(provider, account as Address, myrcAddr, lp, liqWei + feeWei);
+  const liqWei = parseAmountFloor(initialQuoteLiquidity, qDec);
+  const feeWei = parseUnits(feeNum.toFixed(Math.min(qDec, 6)), qDec);
+  await ensureAllowance(provider, account as Address, qAddr, lp, liqWei + feeWei);
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
     address: lp,
     abi: LAUNCHPAD_ABI,
-    functionName: "launchInstantPool",
-    args: [name, symbol, metadataURI, rec, liqWei, defaultDeadline()],
+    functionName: "launchInstantPoolWithQuote",
+    args: [qAddr, name, symbol, metadataURI, rec, liqWei, defaultDeadline()],
   });
   await publicClient.waitForTransactionReceipt({ hash });
   return hash;
@@ -1695,14 +1910,13 @@ export async function executeLaunchBuy(
   provider: unknown,
   account: string,
   item: LiveLaunchItem,
-  myrcIn: number,
+  quoteIn: number,
   slippageBps = 100
 ): Promise<string> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  if (!lp || !myrcAddr) throw new Error("ProcureXLaunchpad not configured.");
+  if (!lp || !item.quoteToken) throw new Error("ProcureXLaunchpad not configured.");
   const keepBps = BigInt(Math.max(8000, Math.min(9990, 10_000 - Math.round(slippageBps))));
-  const inWei = parseAmountFloor(myrcIn, 18);
+  const inWei = parseAmountFloor(quoteIn, item.quoteDecimals);
   if (inWei === 0n) throw new Error("Amount too small.");
   const walletClient = getWalletClient(provider);
 
@@ -1711,16 +1925,16 @@ export async function executeLaunchBuy(
       address: item.graduatedPool,
       abi: GRADUATED_POOL_ABI,
       functionName: "quoteOut",
-      args: [myrcAddr, inWei],
+      args: [item.quoteToken, inWei],
     });
     const minOut = (quoted * keepBps) / 10_000n;
-    await ensureAllowance(provider, account as Address, myrcAddr, item.graduatedPool, inWei);
+    await ensureAllowance(provider, account as Address, item.quoteToken, item.graduatedPool, inWei);
     const hash = await walletClient.writeContract({
       account: account as Address,
       address: item.graduatedPool,
       abi: GRADUATED_POOL_ABI,
       functionName: "swap",
-      args: [myrcAddr, inWei, minOut, account as Address, defaultDeadline()],
+      args: [item.quoteToken, inWei, minOut, account as Address, defaultDeadline()],
     });
     await publicClient.waitForTransactionReceipt({ hash });
     return hash;
@@ -1733,7 +1947,7 @@ export async function executeLaunchBuy(
     args: [item.token, inWei],
   });
   const minOut = (quoted * keepBps) / 10_000n;
-  await ensureAllowance(provider, account as Address, myrcAddr, lp, inWei);
+  await ensureAllowance(provider, account as Address, item.quoteToken, lp, inWei);
   const hash = await walletClient.writeContract({
     account: account as Address,
     address: lp,
@@ -1745,51 +1959,181 @@ export async function executeLaunchBuy(
   return hash;
 }
 
-export async function quoteLaunchBuyWithUsdc(
+function buildZapPathAddrs(fromAddr: Address, toAddr: Address): Address[] {
+  const myrc = ONCHAIN_ADDRESSES.tokens.MYRC;
+  if (!myrc) return [fromAddr, toAddr];
+  if (fromAddr.toLowerCase() === myrc.toLowerCase() || toAddr.toLowerCase() === myrc.toLowerCase()) {
+    return [fromAddr, toAddr];
+  }
+  return [fromAddr, myrc, toAddr];
+}
+
+export async function quoteLaunchBuyWithZap(
   item: LiveLaunchItem,
-  usdcIn: number
-): Promise<{ tokensOut: number; tokensOutWei: bigint; myrcOutWei: bigint; estimatedMyrc: number } | null> {
+  zapSymbol: TokenSymbol,
+  zapIn: number
+): Promise<{ tokensOut: number; tokensOutWei: bigint; quoteOutWei: bigint } | null> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
   const router = ONCHAIN_ADDRESSES.router;
-  const usdcAddr = ONCHAIN_ADDRESSES.tokens.USDC;
-  const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  if (!lp || !router || !usdcAddr || !myrcAddr || usdcIn <= 0) return null;
+  const zapAddr = ONCHAIN_ADDRESSES.tokens[zapSymbol];
+  if (!lp || !router || !zapAddr || zapIn <= 0) return null;
+  if (zapAddr.toLowerCase() === item.quoteToken.toLowerCase()) return null;
   try {
-    const usdcWei = parseAmountFloor(usdcIn, 6);
-    if (usdcWei === 0n) return null;
-    const [myrcOutWei] = await publicClient.readContract({
+    const zapDec = TEIZA_TOKENS[zapSymbol].decimals;
+    const inWei = parseAmountFloor(zapIn, zapDec);
+    if (inWei === 0n) return null;
+    const path = buildZapPathAddrs(zapAddr, item.quoteToken);
+    const [quoteOutWei] = await publicClient.readContract({
       address: router,
       abi: ROUTER_ABI,
       functionName: "quoteExactIn",
-      args: [[usdcAddr, myrcAddr], usdcWei],
+      args: [path, inWei],
     });
-    if (myrcOutWei === 0n) return null;
-
+    if (quoteOutWei === 0n) return null;
     let tokensOutWei: bigint;
-    if (item.graduated && item.graduatedPool !== "0x0000000000000000000000000000000000000000") {
+    if (item.graduated && item.graduatedPool !== ZERO_ADDR) {
       [tokensOutWei] = await publicClient.readContract({
         address: item.graduatedPool,
         abi: GRADUATED_POOL_ABI,
         functionName: "quoteOut",
-        args: [myrcAddr, myrcOutWei],
+        args: [item.quoteToken, quoteOutWei],
       });
     } else {
       [tokensOutWei] = await publicClient.readContract({
         address: lp,
         abi: LAUNCHPAD_ABI,
         functionName: "quoteBuy",
-        args: [item.token, myrcOutWei],
+        args: [item.token, quoteOutWei],
       });
     }
-    return {
-      tokensOut: Number(formatUnits(tokensOutWei, 18)),
-      tokensOutWei,
-      myrcOutWei,
-      estimatedMyrc: Number(formatUnits(myrcOutWei, 18)),
-    };
+    return { tokensOut: Number(formatUnits(tokensOutWei, 18)), tokensOutWei, quoteOutWei };
   } catch {
     return null;
   }
+}
+
+export async function executeLaunchBuyWithZap(
+  provider: unknown,
+  account: string,
+  item: LiveLaunchItem,
+  zapSymbol: TokenSymbol,
+  zapIn: number,
+  slippageBps = 300
+): Promise<string> {
+  const lp = ONCHAIN_ADDRESSES.launchpad;
+  const zapAddr = ONCHAIN_ADDRESSES.tokens[zapSymbol];
+  if (!lp || !zapAddr) throw new Error("Launchpad or zap token not configured.");
+  const q = await quoteLaunchBuyWithZap(item, zapSymbol, zapIn);
+  if (!q || q.tokensOutWei === 0n) {
+    throw new Error(`Unable to quote ${zapSymbol} → ${item.quoteSymbol} → ${item.symbol}.`);
+  }
+  const keepBps = BigInt(Math.max(8000, Math.min(9990, 10_000 - Math.round(slippageBps))));
+  const minQuoteFromZap = (q.quoteOutWei * keepBps) / 10_000n;
+  const minTokensOut = (q.tokensOutWei * keepBps) / 10_000n;
+  const inWei = parseAmountFloor(zapIn, TEIZA_TOKENS[zapSymbol].decimals);
+  if (inWei === 0n || minQuoteFromZap === 0n || minTokensOut === 0n) {
+    throw new Error("Trade size too small after fees.");
+  }
+  await ensureAllowance(provider, account as Address, zapAddr, lp, inWei);
+  const walletClient = getWalletClient(provider);
+  const hash = await walletClient.writeContract({
+    account: account as Address,
+    address: lp,
+    abi: LAUNCHPAD_ABI,
+    functionName: "buyWithToken",
+    args: [zapAddr, item.token, inWei, minQuoteFromZap, minTokensOut, defaultDeadline()],
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+export async function quoteLaunchSellToZap(
+  item: LiveLaunchItem,
+  outSymbol: TokenSymbol,
+  tokensIn: number
+): Promise<{ outAmount: number; outWei: bigint } | null> {
+  const lp = ONCHAIN_ADDRESSES.launchpad;
+  const router = ONCHAIN_ADDRESSES.router;
+  const outAddr = ONCHAIN_ADDRESSES.tokens[outSymbol];
+  if (!lp || !router || !outAddr || tokensIn <= 0) return null;
+  if (outAddr.toLowerCase() === item.quoteToken.toLowerCase()) return null;
+  try {
+    const inWei = parseAmountFloor(tokensIn, 18);
+    if (inWei === 0n) return null;
+    let quoteOutWei: bigint;
+    if (item.graduated && item.graduatedPool !== ZERO_ADDR) {
+      [quoteOutWei] = await publicClient.readContract({
+        address: item.graduatedPool,
+        abi: GRADUATED_POOL_ABI,
+        functionName: "quoteOut",
+        args: [item.token, inWei],
+      });
+    } else {
+      [quoteOutWei] = await publicClient.readContract({
+        address: lp,
+        abi: LAUNCHPAD_ABI,
+        functionName: "quoteSell",
+        args: [item.token, inWei],
+      });
+    }
+    if (quoteOutWei === 0n) return null;
+    const path = buildZapPathAddrs(item.quoteToken, outAddr);
+    const [outWei] = await publicClient.readContract({
+      address: router,
+      abi: ROUTER_ABI,
+      functionName: "quoteExactIn",
+      args: [path, quoteOutWei],
+    });
+    return { outAmount: Number(formatUnits(outWei, TEIZA_TOKENS[outSymbol].decimals)), outWei };
+  } catch {
+    return null;
+  }
+}
+
+export async function executeLaunchSellToZap(
+  provider: unknown,
+  account: string,
+  item: LiveLaunchItem,
+  outSymbol: TokenSymbol,
+  tokensIn: number,
+  slippageBps = 300
+): Promise<string> {
+  const lp = ONCHAIN_ADDRESSES.launchpad;
+  const outAddr = ONCHAIN_ADDRESSES.tokens[outSymbol];
+  if (!lp || !outAddr) throw new Error("Launchpad or target token not configured.");
+  const q = await quoteLaunchSellToZap(item, outSymbol, tokensIn);
+  if (!q || q.outWei === 0n) {
+    throw new Error(`Unable to quote ${item.symbol} → ${item.quoteSymbol} → ${outSymbol}.`);
+  }
+  const keepBps = BigInt(Math.max(8000, Math.min(9990, 10_000 - Math.round(slippageBps))));
+  const minOut = (q.outWei * keepBps) / 10_000n;
+  const inWei = parseAmountFloor(tokensIn, 18);
+  if (inWei === 0n || minOut === 0n) throw new Error("Trade size too small after fees.");
+  await ensureAllowance(provider, account as Address, item.token, lp, inWei);
+  const walletClient = getWalletClient(provider);
+  const hash = await walletClient.writeContract({
+    account: account as Address,
+    address: lp,
+    abi: LAUNCHPAD_ABI,
+    functionName: "sellToToken",
+    args: [item.token, outAddr, inWei, minOut, defaultDeadline()],
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+export async function quoteLaunchBuyWithUsdc(
+  item: LiveLaunchItem,
+  usdcIn: number
+): Promise<{ tokensOut: number; tokensOutWei: bigint; myrcOutWei: bigint; estimatedMyrc: number } | null> {
+  const q = await quoteLaunchBuyWithZap(item, "USDC", usdcIn);
+  if (!q) return null;
+  return {
+    tokensOut: q.tokensOut,
+    tokensOutWei: q.tokensOutWei,
+    myrcOutWei: q.quoteOutWei,
+    estimatedMyrc: Number(formatUnits(q.quoteOutWei, item.quoteDecimals)),
+  };
 }
 
 export async function executeLaunchBuyWithUsdc(
@@ -1799,76 +2143,16 @@ export async function executeLaunchBuyWithUsdc(
   usdcIn: number,
   slippageBps = 300
 ): Promise<string> {
-  const lp = ONCHAIN_ADDRESSES.launchpad;
-  const usdcAddr = ONCHAIN_ADDRESSES.tokens.USDC;
-  if (!lp || !usdcAddr) throw new Error("ProcureXLaunchpad or USDC not configured.");
-  const q = await quoteLaunchBuyWithUsdc(item, usdcIn);
-  if (!q || q.tokensOutWei === 0n) {
-    throw new Error("Unable to quote USDC → MYRC → Token output. Please retry.");
-  }
-  const keepBps = BigInt(Math.max(8000, Math.min(9990, 10_000 - Math.round(slippageBps))));
-  const minMyrcFromZap = (q.myrcOutWei * keepBps) / 10_000n;
-  const minTokensOut = (q.tokensOutWei * keepBps) / 10_000n;
-  if (minMyrcFromZap === 0n || minTokensOut === 0n) {
-    throw new Error("Trade size too small after fees.");
-  }
-  const inWei = parseAmountFloor(usdcIn, 6);
-  if (inWei === 0n) throw new Error("Trade size too small.");
-  await ensureAllowance(provider, account as Address, usdcAddr, lp, inWei);
-  const walletClient = getWalletClient(provider);
-  const hash = await walletClient.writeContract({
-    account: account as Address,
-    address: lp,
-    abi: LAUNCHPAD_ABI,
-    functionName: "buyWithToken",
-    args: [usdcAddr, item.token, inWei, minMyrcFromZap, minTokensOut, defaultDeadline()],
-  });
-  await publicClient.waitForTransactionReceipt({ hash });
-  return hash;
+  return executeLaunchBuyWithZap(provider, account, item, "USDC", usdcIn, slippageBps);
 }
 
 export async function quoteLaunchSellToUsdc(
   item: LiveLaunchItem,
   tokensIn: number
 ): Promise<{ usdcOut: number; usdcOutWei: bigint } | null> {
-  const lp = ONCHAIN_ADDRESSES.launchpad;
-  const router = ONCHAIN_ADDRESSES.router;
-  const usdcAddr = ONCHAIN_ADDRESSES.tokens.USDC;
-  const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  if (!lp || !router || !usdcAddr || !myrcAddr || tokensIn <= 0) return null;
-  try {
-    const inWei = parseAmountFloor(tokensIn, 18);
-    if (inWei === 0n) return null;
-    let myrcOutWei: bigint;
-    if (item.graduated && item.graduatedPool !== "0x0000000000000000000000000000000000000000") {
-      [myrcOutWei] = await publicClient.readContract({
-        address: item.graduatedPool,
-        abi: GRADUATED_POOL_ABI,
-        functionName: "quoteOut",
-        args: [item.token, inWei],
-      });
-    } else {
-      [myrcOutWei] = await publicClient.readContract({
-        address: lp,
-        abi: LAUNCHPAD_ABI,
-        functionName: "quoteSell",
-        args: [item.token, inWei],
-      });
-    }
-    if (myrcOutWei === 0n) return null;
-    const [usdcOutWei] = await publicClient.readContract({
-      address: router,
-      abi: ROUTER_ABI,
-      functionName: "quoteExactIn",
-      args: [[myrcAddr, usdcAddr], myrcOutWei],
-    });
-    return {
-      usdcOut: Number(formatUnits(usdcOutWei, 6)),
-      usdcOutWei,
-    };
-  } catch {
-    return null;
-  }
+  const q = await quoteLaunchSellToZap(item, "USDC", tokensIn);
+  if (!q) return null;
+  return { usdcOut: q.outAmount, usdcOutWei: q.outWei };
 }
 
 export async function executeLaunchSellToUsdc(
@@ -1878,31 +2162,7 @@ export async function executeLaunchSellToUsdc(
   tokensIn: number,
   slippageBps = 300
 ): Promise<string> {
-  const lp = ONCHAIN_ADDRESSES.launchpad;
-  const usdcAddr = ONCHAIN_ADDRESSES.tokens.USDC;
-  if (!lp || !usdcAddr) throw new Error("ProcureXLaunchpad or USDC not configured.");
-  const q = await quoteLaunchSellToUsdc(item, tokensIn);
-  if (!q || q.usdcOutWei === 0n) {
-    throw new Error("Unable to quote Token → MYRC → USDC output. Please retry.");
-  }
-  const keepBps = BigInt(Math.max(8000, Math.min(9990, 10_000 - Math.round(slippageBps))));
-  const minUsdcOut = (q.usdcOutWei * keepBps) / 10_000n;
-  if (minUsdcOut === 0n) {
-    throw new Error("Trade size too small after fees.");
-  }
-  const inWei = parseAmountFloor(tokensIn, 18);
-  if (inWei === 0n) throw new Error("Trade size too small.");
-  await ensureAllowance(provider, account as Address, item.token, lp, inWei);
-  const walletClient = getWalletClient(provider);
-  const hash = await walletClient.writeContract({
-    account: account as Address,
-    address: lp,
-    abi: LAUNCHPAD_ABI,
-    functionName: "sellToToken",
-    args: [item.token, usdcAddr, inWei, minUsdcOut, defaultDeadline()],
-  });
-  await publicClient.waitForTransactionReceipt({ hash });
-  return hash;
+  return executeLaunchSellToZap(provider, account, item, "USDC", tokensIn, slippageBps);
 }
 
 export async function executeLaunchSell(
@@ -1975,6 +2235,25 @@ export async function executeClaimCurveCreatorFees(
   return hash;
 }
 
+export async function executeClaimCreatorFeesFor(
+  provider: unknown,
+  account: string,
+  quoteToken: Address
+): Promise<string> {
+  const lp = ONCHAIN_ADDRESSES.launchpad;
+  if (!lp) throw new Error("ProcureXLaunchpad not configured.");
+  const walletClient = getWalletClient(provider);
+  const hash = await walletClient.writeContract({
+    account: account as Address,
+    address: lp,
+    abi: LAUNCHPAD_ABI,
+    functionName: "claimCreatorFeesFor",
+    args: [quoteToken],
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
 export async function executeClaimPoolCreatorFees(
   provider: unknown,
   account: string,
@@ -2034,7 +2313,8 @@ export interface GraduatedPoolLpState {
 
 export async function fetchGraduatedPoolLpState(
   poolAddr: Address,
-  account?: string
+  account?: string,
+  quoteDecimals = 18
 ): Promise<GraduatedPoolLpState | null> {
   if (!poolAddr || poolAddr === ZERO_ADDR) return null;
   try {
@@ -2052,10 +2332,10 @@ export async function fetchGraduatedPoolLpState(
       });
     }
     const resToken = Number(formatUnits(reserves[0], 18));
-    const resMyrc = Number(formatUnits(reserves[1], 18));
+    const resMyrc = Number(formatUnits(reserves[1], quoteDecimals));
     const userSharePct = totalShares > 0n ? (Number(userShares) / Number(totalShares)) * 100 : 0;
     const userTokenAmount = totalShares > 0n ? Number(formatUnits((userShares * reserves[0]) / totalShares, 18)) : 0;
-    const userMyrcAmount = totalShares > 0n ? Number(formatUnits((userShares * reserves[1]) / totalShares, 18)) : 0;
+    const userMyrcAmount = totalShares > 0n ? Number(formatUnits((userShares * reserves[1]) / totalShares, quoteDecimals)) : 0;
     return {
       reserveToken: resToken,
       reserveMyrc: resMyrc,
@@ -2074,30 +2354,31 @@ export async function executeGradPoolAddLiquidity(
   provider: unknown,
   account: string,
   item: LiveLaunchItem,
-  myrcAmount: number,
+  quoteAmount: number,
   slippageBps = 200
 ): Promise<string> {
-  const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  if (!myrcAddr || !item.graduated || item.graduatedPool === ZERO_ADDR) {
+  const qAddr = item.quoteToken;
+  const qDec = item.quoteDecimals;
+  if (!qAddr || !item.graduated || item.graduatedPool === ZERO_ADDR) {
     throw new Error("Graduated pool not available.");
   }
-  const [resToken, resMyrc] = await publicClient.readContract({
+  const [resToken, resQuote] = await publicClient.readContract({
     address: item.graduatedPool,
     abi: GRADUATED_POOL_ABI,
     functionName: "getReserves",
   });
-  if (resToken === 0n || resMyrc === 0n) throw new Error("Pool reserves are empty.");
+  if (resToken === 0n || resQuote === 0n) throw new Error("Pool reserves are empty.");
 
-  const myrcWei = parseAmountFloor(myrcAmount, 18);
-  if (myrcWei === 0n) throw new Error("MYRC amount too small.");
+  const quoteWei = parseAmountFloor(quoteAmount, qDec);
+  if (quoteWei === 0n) throw new Error(`${item.quoteSymbol} amount too small.`);
 
-  const tokenDesiredWei = (myrcWei * resToken) / resMyrc + 1n;
+  const tokenDesiredWei = (quoteWei * resToken) / resQuote + 1n;
   const tokenApproveWei = (tokenDesiredWei * 1005n) / 1000n;
   const keepBps = BigInt(Math.max(8000, Math.min(9990, 10_000 - Math.round(slippageBps))));
   const minToken = (tokenDesiredWei * keepBps) / 10_000n;
-  const minMyrc = (myrcWei * keepBps) / 10_000n;
+  const minQuote = (quoteWei * keepBps) / 10_000n;
 
-  await ensureAllowance(provider, account as Address, myrcAddr, item.graduatedPool, myrcWei);
+  await ensureAllowance(provider, account as Address, qAddr, item.graduatedPool, quoteWei);
   await ensureAllowance(provider, account as Address, item.token, item.graduatedPool, tokenApproveWei);
 
   const walletClient = getWalletClient(provider);
@@ -2106,7 +2387,7 @@ export async function executeGradPoolAddLiquidity(
     address: item.graduatedPool,
     abi: GRADUATED_POOL_ABI,
     functionName: "addLiquidity",
-    args: [tokenApproveWei, myrcWei, minToken, minMyrc, account as Address, defaultDeadline()],
+    args: [tokenApproveWei, quoteWei, minToken, minQuote, account as Address, defaultDeadline()],
   });
   await publicClient.waitForTransactionReceipt({ hash });
   return hash;

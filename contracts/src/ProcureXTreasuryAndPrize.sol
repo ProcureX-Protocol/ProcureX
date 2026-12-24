@@ -11,6 +11,7 @@ import {Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol
 contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
     address public treasury;
     address public buybackVault;
+    address public buybackAsset;
     uint16 public treasurySplitBps; // e.g. 5000 = 50% treasury
     uint16 public buybackSplitBps; // e.g. 2000 = 20% buyback & burn; remainder = weekly prize pool
     uint16 public constant BPS_DENOMINATOR = 10_000;
@@ -28,6 +29,7 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
 
     event TreasuryUpdated(address indexed previousTreasury, address indexed newTreasury);
     event BuybackConfigUpdated(address indexed buybackVault, uint16 buybackSplitBps);
+    event BuybackAssetUpdated(address indexed previousAsset, address indexed newAsset);
     event BuybackFunded(address indexed token, uint256 amount);
     event SplitUpdated(uint16 treasurySplitBps, uint16 prizeSplitBps);
     event FeesDistributed(address indexed token, uint256 treasuryAmount, uint256 prizeAmount);
@@ -65,6 +67,11 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
         emit BuybackConfigUpdated(_buybackVault, _buybackSplitBps);
     }
 
+    function setBuybackAsset(address _asset) external onlyOwner {
+        emit BuybackAssetUpdated(buybackAsset, _asset);
+        buybackAsset = _asset;
+    }
+
     function setSplit(uint16 newTreasurySplitBps) external onlyOwner {
         require(uint256(newTreasurySplitBps) + buybackSplitBps <= BPS_DENOMINATOR, "INVALID_SPLIT");
         treasurySplitBps = newTreasurySplitBps;
@@ -79,11 +86,21 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
         require(bal > reserved, "NOTHING_TO_DISTRIBUTE");
 
         uint256 newFees = bal - reserved;
-        treasuryAmt = (newFees * treasurySplitBps) / BPS_DENOMINATOR;
-        uint256 buybackAmt = (buybackVault != address(0) && buybackSplitBps > 0)
-            ? (newFees * buybackSplitBps) / BPS_DENOMINATOR
-            : 0;
-        prizeAmt = newFees - treasuryAmt - buybackAmt;
+        bool routeBuyback = (
+            buybackVault != address(0) &&
+            buybackSplitBps > 0 &&
+            (buybackAsset == address(0) || token == buybackAsset)
+        );
+        uint256 buybackAmt = 0;
+        if (routeBuyback) {
+            treasuryAmt = (newFees * treasurySplitBps) / BPS_DENOMINATOR;
+            buybackAmt = (newFees * buybackSplitBps) / BPS_DENOMINATOR;
+            prizeAmt = newFees - treasuryAmt - buybackAmt;
+        } else {
+            // Non-buyback quote assets route buyback share to Treasury so nothing strands in ProcureXBuyback.
+            treasuryAmt = (newFees * (uint256(treasurySplitBps) + buybackSplitBps)) / BPS_DENOMINATOR;
+            prizeAmt = newFees - treasuryAmt;
+        }
 
         if (prizeAmt > 0) {
             weeklyPrizeBalance[token] = reserved + prizeAmt;

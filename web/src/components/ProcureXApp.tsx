@@ -922,6 +922,7 @@ export function ProcureXApp({
             item={selectedLaunchToken}
             myrcBalance={userState.balances.MYRC ?? 0}
             usdcBalance={userState.balances.USDC ?? 0}
+            balances={userState.balances}
             onBack={() => switchTab("explore")}
             onRefresh={refreshAllLaunchData}
             onToast={pushToast}
@@ -983,6 +984,7 @@ export function ProcureXApp({
               <LaunchTab
                 launches={launches}
                 myrcBalance={userState.balances.MYRC ?? 0}
+                balances={userState.balances}
                 onRefresh={refreshAllLaunchData}
                 onSelectToken={openLaunchToken}
                 onToast={pushToast}

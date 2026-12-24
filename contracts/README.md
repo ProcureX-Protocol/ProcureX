@@ -6,7 +6,7 @@ Solidity `^0.8.24` contracts for **ProcureX** on **TEIZA NEXA Devnet** (`Chain I
 
 - **Core DEX & Compliance**: `WTTT`, `ProcureXTestToken`, `ComplianceRegistry`, `ProcureXFaucet`, `ProcureXPioneer`, `ProcureXPool` (StableSwap `A=50` and constant product), `ProcureXRouter`.
 - **Prize Vaults**: `ProcureXVault` (1:1 principal protected, withdrawals always enabled even when deposits are paused).
-- **V2.6 Launchpad & Flywheel**: `ProcureXTreasuryAndPrize` (50% Treasury / 30% Prize / 20% Buyback), `ProcureXPoolFactory`, `ProcureXGraduatedPool` (isolated quote-only `MYRC` fees, permanent `0xdead` base LP lock, permissionless community LP), `ProcureXLaunchpad` (anti-snipe decay, 5% opening max wallet, 0.00% graduation drop, two-way USDC Zap, paginated reads), and `ProcureXBuyback` (cooldown + per-call MEV cap, burns to `0xdead`).
+- **V2.8 Multi-Quote Launchpad & Flywheel**: `LaunchToken` (immutable 1M supply), `ProcureXTreasuryAndPrize` (50/30/20 MYRC splitter with `buybackAsset` gate so non-MYRC fees route 70/30 and never strand in buyback), `ProcureXPoolFactory` (EIP-170 factory for tokens + pools), `ProcureXGraduatedPool` (isolated quote-only fees, optional ERC-3643/SSDID compliance gating, permanent `0xdead` base LP lock, permissionless community LP), `ProcureXLaunchpad` (whitelisted multi-quote pairing for `MYRC`, `USDC`, `TEIZA`, `SUKUK`, `XAUm`, and future tokenized stocks, immutable curve snapshots, anti-snipe decay, cumulative 5% opening max wallet, 0.00% graduation drop, 2-hop/3-hop atomic Zap with `minQuoteFromZap` guard), and `ProcureXBuyback` (keeper-gated cooldown + per-call MEV cap, burns to `0xdead`).
 - **Shared Security**: `SecurityBase.sol` (`Ownable2Step`, `ReentrancyGuard`, `FullMath`, `SafeTransferLib`).
 
 ## Foundry Tests
@@ -45,7 +45,7 @@ Both scripts record addresses in `deployments/teiza-devnet.json` and sync `d:\te
 ```powershell
 $env:RPC_URL = "https://rpc.devnet.teiza.com"
 $env:PRIVATE_KEY = "0xKEEPER_GAS_WALLET_KEY"
-$env:TREASURY_PRIZE = "0x2b80e970d656937d80e395507e59B838B4F04120"
+$env:TREASURY_PRIZE = "0xE1E7d510E93Eb6692793319EE662aF54c9942ed9"
 $env:BUYBACK = "0x5375061A77cF15931aDF6Ec3078138cE61D42E19"
 $env:ROUTER = "0xD496f6FF5244c48940CFb32DAde0B57E657f6f3c"
 $env:MYRC = "0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e"
