@@ -1,0 +1,201 @@
+import { ONCHAIN_ADDRESSES } from "./onchain";
+import { LIQUIDITY_POOLS, TEIZA_NEXA_DEVNET, TEIZA_TOKENS, TOKEN_LIST, YIELD_VAULTS } from "./teiza";
+
+export interface DeployedContractEntry {
+  group: "Core" | "Tokens" | "Pools" | "Vaults";
+  label: string;
+  note: string;
+  address: string;
+}
+
+export function getDeployedContractsList(): DeployedContractEntry[] {
+  const list: DeployedContractEntry[] = [];
+  const push = (
+    group: DeployedContractEntry["group"],
+    label: string,
+    note: string,
+    addr: string | null | undefined
+  ) => {
+    if (addr) list.push({ group, label, note, address: addr });
+  };
+
+  push("Core", "ProcureXLaunchpad V2.6", "Bonding curve, V3 instant pool, 2-way USDC Zap", ONCHAIN_ADDRESSES.launchpad);
+  push("Core", "ProcureXRouter", "Multi-hop FX and RWA swap router", ONCHAIN_ADDRESSES.router);
+  push("Core", "ProcureXTreasuryAndPrize", "50% Treasury / 30% Prize / 20% Buyback splitter", ONCHAIN_ADDRESSES.treasuryPrize);
+  push("Core", "ProcureXBuyback", "TWAP buyback and burn to 0xdead", ONCHAIN_ADDRESSES.buyback);
+  push("Core", "ProcureXPoolFactory", "Creates graduated constant product pools", process.env.NEXT_PUBLIC_ADDR_POOL_FACTORY || null);
+  push("Core", "ComplianceRegistry", "ERC-3643 / SSDID identity registry", ONCHAIN_ADDRESSES.registry);
+  push("Core", "ProcureXFaucet", "Devnet test token pack faucet", ONCHAIN_ADDRESSES.faucet);
+  push("Core", "ProcureXPioneer", "Season 1 check-in and points", ONCHAIN_ADDRESSES.pioneer);
+  push("Core", "WTTT", "Wrapped native TTT", ONCHAIN_ADDRESSES.wttt);
+
+  for (const t of TOKEN_LIST) {
+    push(
+      "Tokens",
+      t.symbol,
+      `${t.standard} · ${t.decimals} decimals · ${t.complianceTier}`,
+      ONCHAIN_ADDRESSES.tokens[t.symbol]
+    );
+  }
+
+  for (const p of LIQUIDITY_POOLS) {
+    push(
+      "Pools",
+      p.pairLabel,
+      `${(p.feeBps / 100).toFixed(2)}% fee · ${p.stableCurve ? "StableSwap A=50" : "Constant product"} · ${p.complianceMode}`,
+      ONCHAIN_ADDRESSES.pools[p.id]
+    );
+  }
+
+  for (const v of YIELD_VAULTS) {
+    push("Vaults", v.name, `${v.symbol} · ${v.shariahStructure}`, ONCHAIN_ADDRESSES.vaults[v.id]);
+  }
+
+  return list;
+}
+
+export function buildLlmsTxt(origin: string): string {
+  const base = origin.replace(/\/+$/, "");
+  const lines = [
+    "# ProcureX",
+    "",
+    "> Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, 1:1 principal protected No Loss Prize Vaults, and V2.6 / V3 fair launch token launchpad on TEIZA NEXA Devnet.",
+    "",
+    "## Network",
+    `- Name: ${TEIZA_NEXA_DEVNET.name}`,
+    `- Chain ID: ${TEIZA_NEXA_DEVNET.chainId} (${TEIZA_NEXA_DEVNET.chainIdHex})`,
+    `- RPC URL: ${TEIZA_NEXA_DEVNET.rpcUrl}`,
+    `- Explorer: ${TEIZA_NEXA_DEVNET.explorerUrl}`,
+    `- Official TTT Faucet: ${TEIZA_NEXA_DEVNET.faucetUrl}`,
+    "",
+    "## Docs & Machine Readable Endpoints",
+    `- [In-app Docs](${base}/docs): Live contracts, mechanics, REST API, and MCP guide`,
+    `- [Full Protocol Spec](${base}/llms-full.txt): Complete addresses, pool configs, launchpad math, and MCP tool schemas`,
+    `- [MCP Server (Streamable HTTP)](${base}/api/mcp): Non-custodial JSON-RPC 2.0 MCP endpoint (GET for discovery, POST for tools)`,
+    `- [Network Telemetry API](${base}/api/network): Live block number and gas price`,
+    `- [Token Analytics API](${base}/api/token/{address}): Live trades, holders, and fee activity`,
+    `- [Leaderboard API](${base}/api/leaderboard): Live on-chain Pioneer Season 1 scores`,
+    "",
+    "## Core Contracts (TEIZA NEXA Devnet)",
+    `- ProcureXLaunchpad V2.6: ${ONCHAIN_ADDRESSES.launchpad ?? "not configured"}`,
+    `- ProcureXRouter: ${ONCHAIN_ADDRESSES.router ?? "not configured"}`,
+    `- ProcureXTreasuryAndPrize: ${ONCHAIN_ADDRESSES.treasuryPrize ?? "not configured"}`,
+    `- ProcureXBuyback: ${ONCHAIN_ADDRESSES.buyback ?? "not configured"}`,
+    `- ComplianceRegistry: ${ONCHAIN_ADDRESSES.registry ?? "not configured"}`,
+    `- ProcureXFaucet: ${ONCHAIN_ADDRESSES.faucet ?? "not configured"}`,
+    `- ProcureXPioneer: ${ONCHAIN_ADDRESSES.pioneer ?? "not configured"}`,
+    "",
+    "## MCP Tools (Non-Custodial)",
+    "- get_protocol_overview: Network info, live TVL, prize pool, buyback burn stats, and deployed addresses",
+    "- list_pools: Live pool reserves, StableFX A=50 flags, fee bps, and ERC-3643 tiers",
+    "- quote_swap: Live on-chain quote from ProcureXRouter.quoteExactIn",
+    "- list_launches: Live V2.6 bonding curve and V3 instant pool token launches",
+    "- get_token_details: Live token spot state, graduation progress, LP reserves, and optional buy/sell quotes",
+    "- build_unsigned_tx: Encodes unsigned calldata (to, data, value) for swaps, launch trades, or vault deposits",
+  ];
+  return lines.join("\n");
+}
+
+export function buildLlmsFullTxt(origin: string): string {
+  const base = origin.replace(/\/+$/, "");
+  const contracts = getDeployedContractsList();
+
+  const sections = [
+    "# ProcureX Full Protocol Specification",
+    "",
+    "## Overview",
+    "ProcureX combines a Ringgit StableSwap FX engine (MYRC/USDC and MYRC/USDT with amplification A=50), dual mode Permissionless and ERC-3643/SSDID pools, Shariah aligned 1:1 principal protected No Loss Prize Vaults, a 50/30/20 Treasury/Prize/Buyback revenue flywheel, and a V2.6 bonding curve + V3 instant locked pool launchpad on TEIZA NEXA.",
+    "",
+    "## Network",
+    `- Name: ${TEIZA_NEXA_DEVNET.name}`,
+    `- Chain ID: ${TEIZA_NEXA_DEVNET.chainId} (${TEIZA_NEXA_DEVNET.chainIdHex})`,
+    `- Native Gas: ${TEIZA_NEXA_DEVNET.nativeCurrency.symbol} (${TEIZA_NEXA_DEVNET.nativeCurrency.decimals} decimals)`,
+    `- RPC URL: ${TEIZA_NEXA_DEVNET.rpcUrl}`,
+    `- Explorer: ${TEIZA_NEXA_DEVNET.explorerUrl}`,
+    `- Faucet: ${TEIZA_NEXA_DEVNET.faucetUrl}`,
+    "",
+    "## Deployed Contract Addresses",
+    ...contracts.map((c) => `- [${c.group}] ${c.label}: ${c.address} (${c.note})`),
+    "",
+    "## Token Metadata",
+    ...TOKEN_LIST.map(
+      (t) =>
+        `- ${t.symbol} (${t.name}): ${t.decimals} decimals, standard=${t.standard}, compliance=${t.complianceTier}, address=${ONCHAIN_ADDRESSES.tokens[t.symbol] ?? "n/a"}`
+    ),
+    "",
+    "## Liquidity Pools",
+    ...LIQUIDITY_POOLS.map(
+      (p) =>
+        `- ${p.id} (${p.pairLabel}): feeBps=${p.feeBps}, curve=${p.stableCurve ? "StableSwap A=50" : "Constant product"}, compliance=${p.complianceMode}, address=${ONCHAIN_ADDRESSES.pools[p.id] ?? "n/a"}`
+    ),
+    "",
+    "## Prize Vaults",
+    ...YIELD_VAULTS.map(
+      (v) =>
+        `- ${v.id} (${v.name}, ${v.symbol}): asset=${v.asset}, prizeMultiplier=${v.prizeMultiplier}x, compliance=${v.complianceMode}, address=${ONCHAIN_ADDRESSES.vaults[v.id] ?? "n/a"}`
+    ),
+    "",
+    "## Launchpad V2.6 & V3 Mechanics",
+    "- Total supply: 1,000,000 fixed immutable ERC-20 tokens (18 decimals)",
+    "- Curve supply: 800,000 tokens; LP reserve: 200,000 tokens; Virtual MYRC: 15,000",
+    "- Graduation threshold: 50,000 real MYRC net of fees (atomic over-buy refund)",
+    "- Graduation continuity: excess uncirculated tokens burned to 0xdead for 0.00% price drop",
+    "- Base swap fee: 1.00% charged strictly in MYRC (70% creator / 30% protocol)",
+    "- Anti-snipe window: linear decay from 5.00% to 1.00% over 60 seconds; opening max wallet 50,000 tokens (5%)",
+    "- Two-way USDC Auto Zap: buyWithToken and sellToToken route via ProcureXRouter",
+    "- V3 Instant Pool: requires >= 5,000 MYRC, skips curve, locks 100% initial LP at 0xdead",
+    "- Post-graduation LP: permissionless addLiquidity and removeLiquidity without touching locked base LP",
+    "- Creator fee recipient rotation: updateCreatorFeeRecipient supported on curve and graduated pool",
+    "",
+    "## Protocol Flywheel (50 / 30 / 20)",
+    "- ProcureXTreasuryAndPrize splits undistributed MYRC protocol fees: 50% Treasury, 30% Weekly No Loss Prize Pool, 20% Buyback Vault",
+    "- ProcureXBuyback enforces cooldown (default 60 min) and per-execution MEV cap (default 10,000 MYRC), burning bought TEIZA to 0xdead",
+    "- Automated off-chain keeper script: contracts/script/keeper-buyback.mjs",
+    "",
+    "## REST API Endpoints",
+    `- GET ${base}/api/network?address=0x... : Chain block, gas price, optional TTT balance and tx count`,
+    `- GET ${base}/api/token/{address} : Live trades, holders, and fee events for a launchpad token`,
+    `- GET ${base}/api/leaderboard : Live on-chain Pioneer Season 1 leaderboard`,
+    `- POST ${base}/api/ipfs : Multipart metadata/logo upload (Pinata IPFS when PINATA_JWT is set, inline JSON fallback otherwise)`,
+    `- GET ${base}/api/mcp : MCP server discovery JSON`,
+    `- POST ${base}/api/mcp : MCP JSON-RPC 2.0 Streamable HTTP endpoint`,
+    "",
+    "## Key Solidity Signatures",
+    "- Router: quoteExactIn(address[] path, uint256 amountIn) returns (uint256 amountOut, uint256 totalFeeBps)",
+    "- Router: swapExactIn(address[] path, uint256 amountIn, uint256 minAmountOut, address recipient, uint256 deadline) returns (uint256 amountOut)",
+    "- Launchpad: getLaunches(uint256 offset, uint256 limit) returns (LaunchInfo[])",
+    "- Launchpad: getLaunch(address token) returns (LaunchInfo)",
+    "- Launchpad: quoteBuy(address token, uint256 myrcIn) returns (uint256 tokensOut, uint256 feeMyrc)",
+    "- Launchpad: quoteSell(address token, uint256 tokensIn) returns (uint256 myrcOut, uint256 feeMyrc)",
+    "- Launchpad: buy(address token, uint256 myrcIn, uint256 minTokensOut, uint256 deadline)",
+    "- Launchpad: sell(address token, uint256 tokensIn, uint256 minMyrcOut, uint256 deadline)",
+    "- Launchpad: buyWithToken(address tokenIn, address launchToken, uint256 amountIn, uint256 minTokensOut, uint256 deadline)",
+    "- Launchpad: sellToToken(address launchToken, address tokenOut, uint256 tokensIn, uint256 minTokenOut, uint256 deadline)",
+    "- GraduatedPool: swap(address tokenIn, uint256 amountIn, uint256 minAmountOut, address recipient, uint256 deadline)",
+    "- GraduatedPool: addLiquidity(uint256 tokenDesired, uint256 myrcDesired, uint256 minToken, uint256 minMyrc, address recipient, uint256 deadline)",
+    "- GraduatedPool: removeLiquidity(uint256 shareAmount, uint256 minToken, uint256 minMyrc, address recipient, uint256 deadline)",
+    "- Vault: deposit(uint256 amount, uint256 minShares, uint256 deadline)",
+    "- Vault: withdraw(uint256 shares, uint256 deadline)",
+    "- TreasuryAndPrize: distribute(address token)",
+    "- Buyback: executeBuyback(uint256 myrcAmount, uint256 minTokensOut, uint256 deadline)",
+    "",
+    "## MCP Client Configuration",
+    "```json",
+    JSON.stringify(
+      {
+        mcpServers: {
+          procurex: {
+            url: `${base}/api/mcp`,
+          },
+        },
+      },
+      null,
+      2
+    ),
+    "```",
+  ];
+
+  // Keep reference to TEIZA_TOKENS used cleanly for static sanity
+  void TEIZA_TOKENS;
+  return sections.join("\n");
+}

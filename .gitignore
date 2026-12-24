@@ -1,0 +1,42 @@
+# Secrets & local env
+.env
+**/.env
+.env.local
+**/.env.local
+.env.*.local
+**/.env.*.local
+.dev.vars
+**/.dev.vars
+.dev.vars.*
+**/.dev.vars.*
+!.env.example
+!**/.env.example
+!web/.env.production
+
+# Dependencies & build outputs
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+dist/
+**/dist/
+.vinext/
+**/.vinext/
+.wrangler/
+**/.wrangler/
+.open-next/
+**/.open-next/
+.cloudflare/
+**/.cloudflare/
+tsconfig.tsbuildinfo
+**/tsconfig.tsbuildinfo
+
+# Foundry artifacts
+contracts/out/
+contracts/cache/
+contracts/broadcast/
+
+# OS & logs
+.DS_Store
+Thumbs.db
+*.log
