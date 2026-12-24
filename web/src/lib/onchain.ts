@@ -50,6 +50,7 @@ export const ONCHAIN_ADDRESSES = {
   treasuryPrize: envAddr(process.env.NEXT_PUBLIC_ADDR_TREASURY_PRIZE),
   launchpad: envAddr(process.env.NEXT_PUBLIC_ADDR_LAUNCHPAD),
   buyback: envAddr(process.env.NEXT_PUBLIC_ADDR_BUYBACK),
+  poolFactory: envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_FACTORY),
   pools: {
     "myrc-usdc": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_MYRC_USDC),
     "myrc-usdt": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_MYRC_USDT),
@@ -408,6 +409,13 @@ const VAULT_ABI = [
   },
   {
     type: "function",
+    name: "totalPrizeTickets",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "balanceOf",
     stateMutability: "view",
     inputs: [{ name: "account", type: "address" }],
@@ -465,13 +473,28 @@ const PIONEER_ABI = [
     inputs: [],
     outputs: [],
   },
+  {
+    type: "function",
+    name: "bindReferral",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "referrer", type: "address" }],
+    outputs: [],
+  },
 ] as const;
 
 export interface OnChainSnapshot {
   balances: Partial<Record<TokenSymbol, number>>;
   lpShares: Record<string, bigint>;
+  lpPositionsUsd: Record<string, number>;
   vaultBalances: Record<string, { shares: bigint; amountAsset: number; prizeTickets: number }>;
-  pioneer: { streakDays: number; referralsCount: number; points: number } | null;
+  pioneer: {
+    streakDays: number;
+    lastCheckInDay: number;
+    referralsCount: number;
+    points: number;
+    referrer: string | null;
+    referralActivated: boolean;
+  } | null;
 }
 
 export interface OnChainQuoteResult {
@@ -481,6 +504,10 @@ export interface OnChainQuoteResult {
 }
 
 export interface LivePoolMetric {
+  reserveA: number;
+  reserveB: number;
+  totalShares: bigint;
+  spotRate: number;
   tvlUsd: number;
   isStableFX: boolean;
   ampA: number;
@@ -489,7 +516,7 @@ export interface LivePoolMetric {
 
 export interface LiveProtocolMetrics {
   pools: Record<string, LivePoolMetric>;
-  vaults: Record<string, { totalAssets: number; tvlUsd: number }>;
+  vaults: Record<string, { totalAssets: number; tvlUsd: number; totalPrizeTickets: number }>;
   totalLiveTvlUsd: number;
   totalAccruedFeesUsd: number;
   treasuryRevenueUsd: number;
@@ -530,7 +557,7 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
   if (!isOnChainConfigured()) return null;
 
   const pools: Record<string, LivePoolMetric> = {};
-  const vaults: Record<string, { totalAssets: number; tvlUsd: number }> = {};
+  const vaults: Record<string, { totalAssets: number; tvlUsd: number; totalPrizeTickets: number }> = {};
   let totalLiveTvlUsd = 0;
   let totalAccruedFeesUsd = 0;
   let treasuryRevenueUsd = 0;
@@ -542,8 +569,9 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
       const addr = ONCHAIN_ADDRESSES.pools[p.id];
       if (!addr) return;
       try {
-        const [reserves, feesA, feesB, stableFlag, amp] = await Promise.all([
+        const [reserves, totalShares, feesA, feesB, stableFlag, amp] = await Promise.all([
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "getReserves" }),
+          publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "totalShares" }),
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "protocolFeesA" }),
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "protocolFeesB" }),
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "isStableFX" }),
@@ -554,14 +582,19 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
         const priceA = TEIZA_TOKENS[p.tokenA].priceUsd;
         const priceB = TEIZA_TOKENS[p.tokenB].priceUsd;
 
-        const tvlUsd =
-          Number(formatUnits(reserves[0], decA)) * priceA +
-          Number(formatUnits(reserves[1], decB)) * priceB;
+        const reserveA = Number(formatUnits(reserves[0], decA));
+        const reserveB = Number(formatUnits(reserves[1], decB));
+        const tvlUsd = reserveA * priceA + reserveB * priceB;
         const accruedFeesUsd =
           Number(formatUnits(feesA, decA)) * priceA +
           Number(formatUnits(feesB, decB)) * priceB;
+        const spotRate = reserveA > 0 ? reserveB / reserveA : 0;
 
         pools[p.id] = {
+          reserveA,
+          reserveB,
+          totalShares,
+          spotRate,
           tvlUsd,
           isStableFX: stableFlag,
           ampA: Number(amp),
@@ -577,14 +610,23 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
       const addr = ONCHAIN_ADDRESSES.vaults[id];
       if (!addr) return;
       try {
-        const rawAssets = await publicClient.readContract({
-          address: addr,
-          abi: VAULT_ABI,
-          functionName: "totalAssets",
-        });
-        const totalAssets = Number(formatUnits(rawAssets, TEIZA_TOKENS[asset].decimals));
+        const [rawAssets, rawTickets] = await Promise.all([
+          publicClient.readContract({
+            address: addr,
+            abi: VAULT_ABI,
+            functionName: "totalAssets",
+          }),
+          publicClient.readContract({
+            address: addr,
+            abi: VAULT_ABI,
+            functionName: "totalPrizeTickets",
+          }),
+        ]);
+        const dec = TEIZA_TOKENS[asset].decimals;
+        const totalAssets = Number(formatUnits(rawAssets, dec));
+        const totalPrizeTickets = Number(formatUnits(rawTickets, dec));
         const tvlUsd = totalAssets * TEIZA_TOKENS[asset].priceUsd;
-        vaults[id] = { totalAssets, tvlUsd };
+        vaults[id] = { totalAssets, tvlUsd, totalPrizeTickets };
       } catch {
         // ignore single vault read failure
       }
@@ -665,6 +707,7 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
 
   const balances: Partial<Record<TokenSymbol, number>> = {};
   const lpShares: Record<string, bigint> = {};
+  const lpPositionsUsd: Record<string, number> = {};
   const vaultBalances: Record<string, { shares: bigint; amountAsset: number; prizeTickets: number }> = {};
   let pioneer: OnChainSnapshot["pioneer"] = null;
 
@@ -686,16 +729,39 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
         // ignore
       }
     }),
-    ...Object.entries(ONCHAIN_ADDRESSES.pools).map(async ([poolId, addr]) => {
+    ...LIQUIDITY_POOLS.map(async (p) => {
+      const addr = ONCHAIN_ADDRESSES.pools[p.id];
       if (!addr) return;
       try {
-        const raw = await publicClient.readContract({
-          address: addr,
-          abi: POOL_ABI,
-          functionName: "shares",
-          args: [owner],
-        });
-        if (raw > 0n) lpShares[poolId] = raw;
+        const [rawShares, totalShares, reserves] = await Promise.all([
+          publicClient.readContract({
+            address: addr,
+            abi: POOL_ABI,
+            functionName: "shares",
+            args: [owner],
+          }),
+          publicClient.readContract({
+            address: addr,
+            abi: POOL_ABI,
+            functionName: "totalShares",
+          }),
+          publicClient.readContract({
+            address: addr,
+            abi: POOL_ABI,
+            functionName: "getReserves",
+          }),
+        ]);
+        if (rawShares > 0n) {
+          lpShares[p.id] = rawShares;
+          if (totalShares > 0n) {
+            const tvlUsd =
+              Number(formatUnits(reserves[0], TEIZA_TOKENS[p.tokenA].decimals)) *
+                TEIZA_TOKENS[p.tokenA].priceUsd +
+              Number(formatUnits(reserves[1], TEIZA_TOKENS[p.tokenB].decimals)) *
+                TEIZA_TOKENS[p.tokenB].priceUsd;
+            lpPositionsUsd[p.id] = (Number(rawShares) / Number(totalShares)) * tvlUsd;
+          }
+        }
       } catch {
         // ignore
       }
@@ -734,10 +800,14 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
           functionName: "profiles",
           args: [owner],
         });
+        const refAddr = profile[4];
         pioneer = {
           streakDays: Number(profile[0]),
+          lastCheckInDay: Number(profile[1]),
           referralsCount: Number(profile[2]),
           points: Number(profile[3]),
+          referrer: refAddr && refAddr.toLowerCase() !== ZERO_ADDR ? refAddr : null,
+          referralActivated: Boolean(profile[5]),
         };
       } catch {
         // ignore
@@ -745,7 +815,7 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
     })(),
   ]);
 
-  return { balances, lpShares, vaultBalances, pioneer };
+  return { balances, lpShares, lpPositionsUsd, vaultBalances, pioneer };
 }
 
 function getWalletClient(provider: unknown) {
@@ -975,6 +1045,26 @@ export async function executeOnChainCheckIn(provider: unknown, account: string):
     address: pioneerAddr,
     abi: PIONEER_ABI,
     functionName: "checkIn",
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+  return hash;
+}
+
+export async function executeOnChainBindReferral(
+  provider: unknown,
+  account: string,
+  referrer: string
+): Promise<string> {
+  const pioneerAddr = ONCHAIN_ADDRESSES.pioneer;
+  if (!pioneerAddr) throw new Error("ProcureXPioneer contract not configured.");
+  if (!isAddress(referrer)) throw new Error("Invalid referrer address.");
+  const walletClient = getWalletClient(provider);
+  const hash = await walletClient.writeContract({
+    account: account as Address,
+    address: pioneerAddr,
+    abi: PIONEER_ABI,
+    functionName: "bindReferral",
+    args: [referrer as Address],
   });
   await publicClient.waitForTransactionReceipt({ hash });
   return hash;

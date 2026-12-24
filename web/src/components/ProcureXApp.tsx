@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { isAddress } from "viem";
 import {
   ArrowLeftRight,
   Compass,
@@ -21,6 +22,7 @@ import { fmtNum } from "@/lib/format";
 import {
   claimOnChainFaucet,
   executeOnChainAddLiquidity,
+  executeOnChainBindReferral,
   executeOnChainCheckIn,
   executeOnChainRemoveLiquidity,
   executeOnChainSwap,
@@ -42,12 +44,13 @@ import {
   saveUserState,
   todayIsoDate,
   type ActivityRecord,
+  type LpPosition,
   type ProcureXUserState,
+  type VaultPosition,
 } from "@/lib/store";
 import {
   TEIZA_NEXA_DEVNET,
   TEIZA_TOKENS,
-  TOKEN_LIST,
   type LiquidityPool,
   type TokenSymbol,
   type YieldVault,
@@ -86,7 +89,8 @@ export function ProcureXApp({
 }: ProcureXAppProps = {}) {
   const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
-  const { address, onTeizaChain, isWatchOnly, getProvider, switchToTeiza, refreshNetwork } = useWallet();
+  const { address, onTeizaChain, isWatchOnly, getProvider, switchToTeiza, refreshNetwork, openModal } =
+    useWallet();
 
   const liveOnChain = isOnChainConfigured();
   const canTransactOnChain = Boolean(liveOnChain && address && !isWatchOnly && getProvider());
@@ -104,6 +108,7 @@ export function ProcureXApp({
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [lpSharesMap, setLpSharesMap] = useState<Record<string, bigint>>({});
   const [liveMetrics, setLiveMetrics] = useState<LiveProtocolMetrics | null>(null);
+  const [pendingReferrer, setPendingReferrer] = useState<string>("");
   const [userState, setUserState] = useState<ProcureXUserState>(() => createInitialState(null));
   const launchesRef = useRef<LiveLaunchItem[]>([]);
 
@@ -141,9 +146,11 @@ export function ProcureXApp({
     const qOut = searchParams.get("out") as TokenSymbol | null;
     if (qIn && TEIZA_TOKENS[qIn]) setTokenIn(qIn);
     if (qOut && TEIZA_TOKENS[qOut]) setTokenOut(qOut);
+    const qRef = searchParams.get("ref")?.trim();
+    if (qRef && isAddress(qRef)) setPendingReferrer(qRef);
   }, [searchParams]);
 
-  // Load persisted wallet state
+  // Load persisted activity log for wallet
   useEffect(() => {
     setUserState(loadUserState(address));
   }, [address]);
@@ -160,7 +167,8 @@ export function ProcureXApp({
           nextBalances[sym as TokenSymbol] = val;
         }
       }
-      const nextVaults = { ...prev.vaultPositions };
+
+      const nextVaults: Record<string, VaultPosition> = {};
       for (const [vaultId, vb] of Object.entries(snap.vaultBalances)) {
         const assetSym: TokenSymbol =
           vaultId === "tokenized-sukuk-vault"
@@ -176,13 +184,32 @@ export function ProcureXApp({
           updatedAt: new Date().toISOString(),
         };
       }
+
+      const nextLpPositions: Record<string, LpPosition> = {};
+      for (const [poolId, rawShares] of Object.entries(snap.lpShares)) {
+        if (rawShares > 0n) {
+          const usdValue = snap.lpPositionsUsd[poolId] ?? 0;
+          nextLpPositions[poolId] = {
+            poolId,
+            usdValue,
+            shares: Number(rawShares),
+            updatedAt: new Date().toISOString(),
+          };
+        }
+      }
+
       const next: ProcureXUserState = {
         ...prev,
         balances: nextBalances,
+        lpPositions: nextLpPositions,
         vaultPositions: nextVaults,
-        streakDays: snap.pioneer ? Math.max(prev.streakDays, snap.pioneer.streakDays) : prev.streakDays,
-        referralsCount: snap.pioneer ? Math.max(prev.referralsCount, snap.pioneer.referralsCount) : prev.referralsCount,
-        points: snap.pioneer ? Math.max(prev.points, snap.pioneer.points) : prev.points,
+        streakDays: snap.pioneer ? snap.pioneer.streakDays : prev.streakDays,
+        lastCheckInDay: snap.pioneer ? snap.pioneer.lastCheckInDay : prev.lastCheckInDay,
+        referralsCount: snap.pioneer ? snap.pioneer.referralsCount : prev.referralsCount,
+        points: snap.pioneer ? snap.pioneer.points : prev.points,
+        referrer: snap.pioneer ? snap.pioneer.referrer : prev.referrer,
+        referralActivated: snap.pioneer ? snap.pioneer.referralActivated : prev.referralActivated,
+        referralCode: address,
       };
       saveUserState(address, next);
       return next;
@@ -310,6 +337,15 @@ export function ProcureXApp({
     [address]
   );
 
+  const requireOnChainWallet = useCallback(() => {
+    if (!canTransactOnChain) {
+      openModal();
+      pushToast("Connect a wallet on TEIZA NEXA to execute on-chain", "mono");
+      return false;
+    }
+    return true;
+  }, [canTransactOnChain, openModal, pushToast]);
+
   const ensureReadyProvider = useCallback(async () => {
     const provider = getProvider();
     if (!provider || !address) return null;
@@ -320,64 +356,38 @@ export function ProcureXApp({
   }, [address, getProvider, onTeizaChain, switchToTeiza]);
 
   const handleClaimFaucet = useCallback(async () => {
-    if (canTransactOnChain && ONCHAIN_ADDRESSES.faucet) {
-      try {
-        setTxPending(true);
-        const provider = await ensureReadyProvider();
-        if (!provider || !address) return;
-        pushToast("Confirm faucet claim in wallet…", "mono");
-        const hash = await claimOnChainFaucet(provider, address);
-        await syncOnChain();
-        await refreshNetwork(address);
-        commitState((prev) => {
-          const activity: ActivityRecord = {
-            id: `faucet-${Date.now()}`,
-            kind: "faucet",
-            title: "Claimed On-Chain Test Pack",
-            detail: "USDC, USDT, TEIZA, SUKUK, XAUm + SSDID verified",
-            pointsDelta: prev.faucetClaimed ? 0 : 200,
-            timestamp: new Date().toISOString(),
-            txHash: hash,
-          };
-          return {
-            ...prev,
-            faucetClaimed: true,
-            points: prev.points + activity.pointsDelta,
-            activities: [activity, ...prev.activities].slice(0, 40),
-          };
-        });
-        pushToast("On-chain test pack claimed!", "success");
-      } catch (err) {
-        pushToast(err instanceof Error ? err.message.slice(0, 80) : "Faucet tx failed", "danger");
-      } finally {
-        setTxPending(false);
-      }
-      return;
+    if (!requireOnChainWallet() || !ONCHAIN_ADDRESSES.faucet) return;
+    try {
+      setTxPending(true);
+      const provider = await ensureReadyProvider();
+      if (!provider || !address) return;
+      pushToast("Confirm faucet claim in wallet…", "mono");
+      const hash = await claimOnChainFaucet(provider, address);
+      await syncOnChain();
+      await refreshNetwork(address);
+      commitState((prev) => {
+        const activity: ActivityRecord = {
+          id: `faucet-${Date.now()}`,
+          kind: "faucet",
+          title: "Claimed On-Chain Test Pack",
+          detail: "USDC, USDT, TEIZA, SUKUK, XAUm + SSDID verified",
+          pointsDelta: 0,
+          timestamp: new Date().toISOString(),
+          txHash: hash,
+        };
+        return {
+          ...prev,
+          faucetClaimed: true,
+          activities: [activity, ...prev.activities].slice(0, 40),
+        };
+      });
+      pushToast("On-chain test pack claimed!", "success");
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message.slice(0, 80) : "Faucet tx failed", "danger");
+    } finally {
+      setTxPending(false);
     }
-
-    commitState((prev) => {
-      const balances = { ...prev.balances };
-      for (const t of TOKEN_LIST) {
-        balances[t.symbol] = Number(((balances[t.symbol] ?? 0) + t.faucetAmount).toFixed(6));
-      }
-      const activity: ActivityRecord = {
-        id: `faucet-${Date.now()}`,
-        kind: "faucet",
-        title: "Claimed Devnet Test Pack",
-        detail: "USDC, USDT, TEIZA, SUKUK, XAUm",
-        pointsDelta: prev.faucetClaimed ? 0 : 200,
-        timestamp: new Date().toISOString(),
-      };
-      return {
-        ...prev,
-        balances,
-        faucetClaimed: true,
-        points: prev.points + activity.pointsDelta,
-        activities: [activity, ...prev.activities].slice(0, 40),
-      };
-    });
-    pushToast("Claimed TEIZA Devnet test tokens (preview)", "accent");
-  }, [address, canTransactOnChain, commitState, ensureReadyProvider, pushToast, refreshNetwork, syncOnChain]);
+  }, [address, commitState, ensureReadyProvider, pushToast, refreshNetwork, requireOnChainWallet, syncOnChain]);
 
   const handleExecuteSwap = useCallback(
     async (args: {
@@ -388,463 +398,334 @@ export function ProcureXApp({
       usdValue: number;
       pointsEarned: number;
       slippageBps: number;
-      gasAsset: "TTT" | "MYRC";
     }) => {
+      if (!requireOnChainWallet()) return;
       const routePath = findSwapPath(args.tokenIn, args.tokenOut);
-      if (canTransactOnChain && routePath && ONCHAIN_ADDRESSES.router) {
-        try {
-          setTxPending(true);
-          const provider = await ensureReadyProvider();
-          if (!provider || !address) return;
-          pushToast(`Routing ${routePath.join(" → ")} via ProcureXRouter…`, "mono");
-          const { hash, path } = await executeOnChainSwap(
-            provider,
-            address,
-            args.tokenIn,
-            args.tokenOut,
-            args.amountIn,
-            args.slippageBps
-          );
-          await syncOnChain();
-          await refreshNetwork(address);
-          commitState((prev) => {
-            const isFirstSwap = prev.swapsCount === 0;
-            const totalPts = args.pointsEarned + (isFirstSwap ? 400 : 0);
-            const activity: ActivityRecord = {
-              id: `swap-${Date.now()}`,
-              kind: "swap",
-              title: `Swapped ${fmtNum(args.amountIn, 2)} ${args.tokenIn} → ${args.tokenOut}`,
-              detail: `Confirmed via ${path.join(" → ")}`,
-              pointsDelta: totalPts,
-              timestamp: new Date().toISOString(),
-              txHash: hash,
-            };
-            return {
-              ...prev,
-              swapsCount: prev.swapsCount + 1,
-              totalVolumeUsd: prev.totalVolumeUsd + args.usdValue,
-              points: prev.points + totalPts,
-              activities: [activity, ...prev.activities].slice(0, 40),
-            };
-          });
-          pushToast(`Swap confirmed via ProcureXRouter (+${args.pointsEarned} PTS)`, "success");
-        } catch (err) {
-          pushToast(err instanceof Error ? err.message.slice(0, 80) : "Swap tx failed", "danger");
-        } finally {
-          setTxPending(false);
-        }
+      if (!routePath || !ONCHAIN_ADDRESSES.router) {
+        pushToast("No on-chain swap route found for this pair", "danger");
         return;
       }
-
-      commitState((prev) => {
-        const isFirstSwap = prev.swapsCount === 0;
-        const totalPts = args.pointsEarned + (isFirstSwap ? 400 : 0);
-        const activity: ActivityRecord = {
-          id: `swap-${Date.now()}`,
-          kind: "swap",
-          title: `Swapped ${fmtNum(args.amountIn, 2)} ${args.tokenIn} → ${fmtNum(args.amountOut, 4)} ${args.tokenOut}`,
-          detail: `Settled <3s · Gas paid in ${args.gasAsset}`,
-          pointsDelta: totalPts,
-          timestamp: new Date().toISOString(),
-        };
-        return {
-          ...prev,
-          balances: {
-            ...prev.balances,
-            [args.tokenIn]: Math.max(0, (prev.balances[args.tokenIn] ?? 0) - args.amountIn),
-            [args.tokenOut]: (prev.balances[args.tokenOut] ?? 0) + args.amountOut,
-          },
-          swapsCount: prev.swapsCount + 1,
-          totalVolumeUsd: prev.totalVolumeUsd + args.usdValue,
-          points: prev.points + totalPts,
-          activities: [activity, ...prev.activities].slice(0, 40),
-        };
-      });
-      pushToast(`Swapped ${args.tokenIn} for ${args.tokenOut} (+${args.pointsEarned} PTS)`, "accent");
+      try {
+        setTxPending(true);
+        const provider = await ensureReadyProvider();
+        if (!provider || !address) return;
+        pushToast(`Routing ${routePath.join(" → ")} via ProcureXRouter…`, "mono");
+        const { hash, path } = await executeOnChainSwap(
+          provider,
+          address,
+          args.tokenIn,
+          args.tokenOut,
+          args.amountIn,
+          args.slippageBps
+        );
+        await Promise.all([
+          syncOnChain(),
+          fetchLiveProtocolMetrics().then((m) => {
+            if (m) setLiveMetrics(m);
+          }),
+        ]);
+        await refreshNetwork(address);
+        commitState((prev) => {
+          const activity: ActivityRecord = {
+            id: `swap-${Date.now()}`,
+            kind: "swap",
+            title: `Swapped ${fmtNum(args.amountIn, 2)} ${args.tokenIn} → ${args.tokenOut}`,
+            detail: `Confirmed via ${path.join(" → ")}`,
+            pointsDelta: 0,
+            timestamp: new Date().toISOString(),
+            txHash: hash,
+          };
+          return {
+            ...prev,
+            swapsCount: prev.swapsCount + 1,
+            totalVolumeUsd: prev.totalVolumeUsd + args.usdValue,
+            activities: [activity, ...prev.activities].slice(0, 40),
+          };
+        });
+        pushToast("Swap confirmed via ProcureXRouter", "success");
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message.slice(0, 80) : "Swap tx failed", "danger");
+      } finally {
+        setTxPending(false);
+      }
     },
-    [address, canTransactOnChain, commitState, ensureReadyProvider, pushToast, refreshNetwork, syncOnChain]
+    [address, commitState, ensureReadyProvider, pushToast, refreshNetwork, requireOnChainWallet, syncOnChain]
   );
 
   const handleAddLiquidity = useCallback(
     async (pool: LiquidityPool, usdAmount: number) => {
-      if (canTransactOnChain && ONCHAIN_ADDRESSES.pools[pool.id]) {
-        try {
-          setTxPending(true);
-          const provider = await ensureReadyProvider();
-          if (!provider || !address) return;
-          const halfUsd = usdAmount / 2;
-          const amtA = halfUsd / TEIZA_TOKENS[pool.tokenA].priceUsd;
-          const amtB = halfUsd / TEIZA_TOKENS[pool.tokenB].priceUsd;
-          pushToast(`Approving & adding liquidity to ${pool.pairLabel}…`, "mono");
-          const hash = await executeOnChainAddLiquidity(
-            provider,
-            address,
-            pool.id,
-            pool.tokenA,
-            amtA,
-            pool.tokenB,
-            amtB
-          );
-          await syncOnChain();
-          commitState((prev) => {
-            const existing = prev.lpPositions[pool.id];
-            const firstLp = Object.keys(prev.lpPositions).length === 0;
-            const pts = Math.round(usdAmount * 0.25 * pool.pointsMultiplier) + (firstLp ? 750 : 0);
-            const activity: ActivityRecord = {
-              id: `lp-add-${Date.now()}`,
-              kind: "lp_add",
-              title: `Added $${usdAmount.toLocaleString()} to ${pool.pairLabel}`,
-              detail: `${pool.pointsMultiplier.toFixed(1)}× Pioneer multiplier active`,
-              pointsDelta: pts,
-              timestamp: new Date().toISOString(),
-              txHash: hash,
-            };
-            return {
-              ...prev,
-              lpPositions: {
-                ...prev.lpPositions,
-                [pool.id]: {
-                  poolId: pool.id,
-                  usdValue: (existing?.usdValue ?? 0) + usdAmount,
-                  shares: (existing?.shares ?? 0) + usdAmount,
-                  updatedAt: new Date().toISOString(),
-                },
-              },
-              points: prev.points + pts,
-              activities: [activity, ...prev.activities].slice(0, 40),
-            };
-          });
-          pushToast(`Liquidity added on-chain to ${pool.pairLabel}`, "success");
-        } catch (err) {
-          pushToast(err instanceof Error ? err.message.slice(0, 80) : "Add LP tx failed", "danger");
-        } finally {
-          setTxPending(false);
-        }
-        return;
+      if (!requireOnChainWallet() || !ONCHAIN_ADDRESSES.pools[pool.id]) return;
+      try {
+        setTxPending(true);
+        const provider = await ensureReadyProvider();
+        if (!provider || !address) return;
+        const halfUsd = usdAmount / 2;
+        const amtA = halfUsd / TEIZA_TOKENS[pool.tokenA].priceUsd;
+        const amtB = halfUsd / TEIZA_TOKENS[pool.tokenB].priceUsd;
+        pushToast(`Approving & adding liquidity to ${pool.pairLabel}…`, "mono");
+        const hash = await executeOnChainAddLiquidity(
+          provider,
+          address,
+          pool.id,
+          pool.tokenA,
+          amtA,
+          pool.tokenB,
+          amtB
+        );
+        await Promise.all([
+          syncOnChain(),
+          fetchLiveProtocolMetrics().then((m) => {
+            if (m) setLiveMetrics(m);
+          }),
+        ]);
+        commitState((prev) => {
+          const activity: ActivityRecord = {
+            id: `lp-add-${Date.now()}`,
+            kind: "lp_add",
+            title: `Added $${usdAmount.toLocaleString()} to ${pool.pairLabel}`,
+            detail: "Confirmed on TEIZA NEXA",
+            pointsDelta: 0,
+            timestamp: new Date().toISOString(),
+            txHash: hash,
+          };
+          return {
+            ...prev,
+            activities: [activity, ...prev.activities].slice(0, 40),
+          };
+        });
+        pushToast(`Liquidity added on-chain to ${pool.pairLabel}`, "success");
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message.slice(0, 80) : "Add LP tx failed", "danger");
+      } finally {
+        setTxPending(false);
       }
-
-      commitState((prev) => {
-        const existing = prev.lpPositions[pool.id];
-        const firstLp = Object.keys(prev.lpPositions).length === 0;
-        const pts = Math.round(usdAmount * 0.25 * pool.pointsMultiplier) + (firstLp ? 750 : 0);
-        const activity: ActivityRecord = {
-          id: `lp-add-${Date.now()}`,
-          kind: "lp_add",
-          title: `Added $${usdAmount.toLocaleString()} to ${pool.pairLabel}`,
-          detail: `${pool.pointsMultiplier.toFixed(1)}× Pioneer multiplier active`,
-          pointsDelta: pts,
-          timestamp: new Date().toISOString(),
-        };
-        return {
-          ...prev,
-          lpPositions: {
-            ...prev.lpPositions,
-            [pool.id]: {
-              poolId: pool.id,
-              usdValue: (existing?.usdValue ?? 0) + usdAmount,
-              shares: (existing?.shares ?? 0) + usdAmount,
-              updatedAt: new Date().toISOString(),
-            },
-          },
-          points: prev.points + pts,
-          activities: [activity, ...prev.activities].slice(0, 40),
-        };
-      });
-      pushToast(`Added liquidity to ${pool.pairLabel}`, "accent");
     },
-    [address, canTransactOnChain, commitState, ensureReadyProvider, pushToast, syncOnChain]
+    [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain]
   );
 
   const handleRemoveLiquidity = useCallback(
     async (pool: LiquidityPool, usdAmount: number) => {
-      if (canTransactOnChain && ONCHAIN_ADDRESSES.pools[pool.id] && lpSharesMap[pool.id]) {
-        try {
-          setTxPending(true);
-          const provider = await ensureReadyProvider();
-          if (!provider || !address) return;
-          const totalPosUsd = userState.lpPositions[pool.id]?.usdValue ?? usdAmount;
-          const ratio = Math.min(1, usdAmount / Math.max(totalPosUsd, 1));
-          const shareToBurn = BigInt(Math.floor(Number(lpSharesMap[pool.id]) * ratio));
-          if (shareToBurn > 0n) {
-            const hash = await executeOnChainRemoveLiquidity(provider, address, pool.id, shareToBurn);
-            await syncOnChain();
-            commitState((prev) => {
-              const existing = prev.lpPositions[pool.id];
-              const nextUsd = Math.max(0, (existing?.usdValue ?? 0) - usdAmount);
-              const nextPositions = { ...prev.lpPositions };
-              if (nextUsd <= 0.01) delete nextPositions[pool.id];
-              else nextPositions[pool.id] = { ...existing!, usdValue: nextUsd, shares: nextUsd, updatedAt: new Date().toISOString() };
-              return {
-                ...prev,
-                lpPositions: nextPositions,
-                activities: [
-                  {
-                    id: `lp-rem-${Date.now()}`,
-                    kind: "lp_remove" as const,
-                    title: `Removed $${usdAmount.toLocaleString()} from ${pool.pairLabel}`,
-                    detail: "Confirmed on TEIZA NEXA",
-                    pointsDelta: 0,
-                    timestamp: new Date().toISOString(),
-                    txHash: hash,
-                  },
-                  ...prev.activities,
-                ].slice(0, 40),
-              };
-            });
-            pushToast(`Removed liquidity on-chain`, "mono");
-          }
-        } catch (err) {
-          pushToast(err instanceof Error ? err.message.slice(0, 80) : "Remove LP tx failed", "danger");
-        } finally {
-          setTxPending(false);
-        }
+      if (!requireOnChainWallet() || !ONCHAIN_ADDRESSES.pools[pool.id]) return;
+      const userShares = lpSharesMap[pool.id];
+      if (!userShares || userShares <= 0n) {
+        pushToast("No on-chain LP shares found in this pool", "danger");
         return;
       }
-
-      commitState((prev) => {
-        const existing = prev.lpPositions[pool.id];
-        if (!existing) return prev;
-        const nextUsd = Math.max(0, existing.usdValue - usdAmount);
-        const nextPositions = { ...prev.lpPositions };
-        if (nextUsd <= 0.01) delete nextPositions[pool.id];
-        else nextPositions[pool.id] = { ...existing, usdValue: nextUsd, shares: nextUsd, updatedAt: new Date().toISOString() };
-        return {
+      try {
+        setTxPending(true);
+        const provider = await ensureReadyProvider();
+        if (!provider || !address) return;
+        const totalPosUsd = userState.lpPositions[pool.id]?.usdValue ?? usdAmount;
+        const ratio = Math.min(1, usdAmount / Math.max(totalPosUsd, 1e-6));
+        const shareToBurn =
+          ratio >= 0.9999 ? userShares : BigInt(Math.floor(Number(userShares) * ratio));
+        if (shareToBurn <= 0n) {
+          pushToast("Amount too small to remove", "danger");
+          return;
+        }
+        const hash = await executeOnChainRemoveLiquidity(provider, address, pool.id, shareToBurn);
+        await Promise.all([
+          syncOnChain(),
+          fetchLiveProtocolMetrics().then((m) => {
+            if (m) setLiveMetrics(m);
+          }),
+        ]);
+        commitState((prev) => ({
           ...prev,
-          lpPositions: nextPositions,
           activities: [
             {
               id: `lp-rem-${Date.now()}`,
               kind: "lp_remove" as const,
               title: `Removed $${usdAmount.toLocaleString()} from ${pool.pairLabel}`,
-              detail: "Instant withdrawal",
-              pointsDelta: 0,
-              timestamp: new Date().toISOString(),
-            },
-            ...prev.activities,
-          ].slice(0, 40),
-        };
-      });
-      pushToast(`Removed liquidity from ${pool.pairLabel}`, "mono");
-    },
-    [address, canTransactOnChain, commitState, ensureReadyProvider, lpSharesMap, pushToast, syncOnChain, userState.lpPositions]
-  );
-
-  const handleDepositVault = useCallback(
-    async (vault: YieldVault, assetAmount: number) => {
-      const usdValue = assetAmount * TEIZA_TOKENS[vault.asset].priceUsd;
-      const tickets = Math.max(1, Math.round((usdValue / 10) * vault.prizeMultiplier));
-
-      if (canTransactOnChain && ONCHAIN_ADDRESSES.vaults[vault.id]) {
-        try {
-          setTxPending(true);
-          const provider = await ensureReadyProvider();
-          if (!provider || !address) return;
-          pushToast(`Depositing ${vault.asset} into ${vault.name}…`, "mono");
-          const hash = await executeOnChainVaultDeposit(provider, address, vault.id, vault.asset, assetAmount);
-          await syncOnChain();
-          commitState((prev) => {
-            const firstVault = Object.keys(prev.vaultPositions).length === 0;
-            const pts = Math.round(usdValue * 0.2) + (firstVault ? 600 : 0);
-            return {
-              ...prev,
-              points: prev.points + pts,
-              activities: [
-                {
-                  id: `vault-dep-${Date.now()}`,
-                  kind: "vault_deposit" as const,
-                  title: `Deposited ${fmtNum(assetAmount, 2)} ${vault.asset} into ${vault.name}`,
-                  detail: `Confirmed on TEIZA NEXA · +${tickets.toLocaleString()} tickets`,
-                  pointsDelta: pts,
-                  timestamp: new Date().toISOString(),
-                  txHash: hash,
-                },
-                ...prev.activities,
-              ].slice(0, 40),
-            };
-          });
-          pushToast(`Deposited into ${vault.name}`, "success");
-        } catch (err) {
-          pushToast(err instanceof Error ? err.message.slice(0, 80) : "Vault deposit failed", "danger");
-        } finally {
-          setTxPending(false);
-        }
-        return;
-      }
-
-      commitState((prev) => {
-        const existing = prev.vaultPositions[vault.id];
-        const firstVault = Object.keys(prev.vaultPositions).length === 0;
-        const pts = Math.round(usdValue * 0.2) + (firstVault ? 600 : 0);
-        return {
-          ...prev,
-          vaultPositions: {
-            ...prev.vaultPositions,
-            [vault.id]: {
-              vaultId: vault.id,
-              amountAsset: (existing?.amountAsset ?? 0) + assetAmount,
-              usdValue: (existing?.usdValue ?? 0) + usdValue,
-              prizeTickets: (existing?.prizeTickets ?? 0) + tickets,
-              updatedAt: new Date().toISOString(),
-            },
-          },
-          points: prev.points + pts,
-          activities: [
-            {
-              id: `vault-dep-${Date.now()}`,
-              kind: "vault_deposit" as const,
-              title: `Deposited ${fmtNum(assetAmount, 2)} ${vault.asset} into ${vault.name}`,
-              detail: `+${tickets.toLocaleString()} weekly No-Loss Prize tickets`,
-              pointsDelta: pts,
-              timestamp: new Date().toISOString(),
-            },
-            ...prev.activities,
-          ].slice(0, 40),
-        };
-      });
-      pushToast(`Deposited into ${vault.name} (+${tickets} tickets)`, "accent");
-    },
-    [address, canTransactOnChain, commitState, ensureReadyProvider, pushToast, syncOnChain]
-  );
-
-  const handleWithdrawVault = useCallback(
-    async (vault: YieldVault, assetAmount: number) => {
-      const usdValue = assetAmount * TEIZA_TOKENS[vault.asset].priceUsd;
-
-      if (canTransactOnChain && ONCHAIN_ADDRESSES.vaults[vault.id]) {
-        try {
-          setTxPending(true);
-          const provider = await ensureReadyProvider();
-          if (!provider || !address) return;
-          const hash = await executeOnChainVaultWithdraw(provider, address, vault.id, vault.asset, assetAmount);
-          await syncOnChain();
-          commitState((prev) => ({
-            ...prev,
-            activities: [
-              {
-                id: `vault-wd-${Date.now()}`,
-                kind: "vault_withdraw" as const,
-                title: `Withdrew ${fmtNum(assetAmount, 2)} ${vault.asset} from ${vault.name}`,
-                detail: "Principal returned on-chain",
-                pointsDelta: 0,
-                timestamp: new Date().toISOString(),
-                txHash: hash,
-              },
-              ...prev.activities,
-            ].slice(0, 40),
-          }));
-          pushToast(`Withdrew from ${vault.name}`, "mono");
-        } catch (err) {
-          pushToast(err instanceof Error ? err.message.slice(0, 80) : "Vault withdraw failed", "danger");
-        } finally {
-          setTxPending(false);
-        }
-        return;
-      }
-
-      commitState((prev) => {
-        const existing = prev.vaultPositions[vault.id];
-        if (!existing) return prev;
-        const nextAsset = Math.max(0, existing.amountAsset - assetAmount);
-        const ratio = existing.amountAsset > 0 ? nextAsset / existing.amountAsset : 0;
-        const nextVaults = { ...prev.vaultPositions };
-        if (nextAsset <= 0.0001) delete nextVaults[vault.id];
-        else {
-          nextVaults[vault.id] = {
-            ...existing,
-            amountAsset: nextAsset,
-            usdValue: Math.max(0, existing.usdValue - usdValue),
-            prizeTickets: Math.round(existing.prizeTickets * ratio),
-            updatedAt: new Date().toISOString(),
-          };
-        }
-        return {
-          ...prev,
-          vaultPositions: nextVaults,
-          activities: [
-            {
-              id: `vault-wd-${Date.now()}`,
-              kind: "vault_withdraw" as const,
-              title: `Withdrew ${fmtNum(assetAmount, 2)} ${vault.asset} from ${vault.name}`,
-              detail: "Principal returned instantly",
-              pointsDelta: 0,
-              timestamp: new Date().toISOString(),
-            },
-            ...prev.activities,
-          ].slice(0, 40),
-        };
-      });
-      pushToast(`Withdrew from ${vault.name}`, "mono");
-    },
-    [address, canTransactOnChain, commitState, ensureReadyProvider, pushToast, syncOnChain]
-  );
-
-  const handleCheckIn = useCallback(async () => {
-    const today = todayIsoDate();
-    if (userState.lastCheckInDate === today) return;
-
-    if (canTransactOnChain && ONCHAIN_ADDRESSES.pioneer) {
-      try {
-        setTxPending(true);
-        const provider = await ensureReadyProvider();
-        if (!provider || !address) return;
-        const hash = await executeOnChainCheckIn(provider, address);
-        await syncOnChain();
-        commitState((prev) => ({
-          ...prev,
-          lastCheckInDate: today,
-          activities: [
-            {
-              id: `checkin-${Date.now()}`,
-              kind: "checkin" as const,
-              title: "Daily Pioneer Check-In (On-Chain)",
               detail: "Confirmed on TEIZA NEXA",
-              pointsDelta: 150,
+              pointsDelta: 0,
               timestamp: new Date().toISOString(),
               txHash: hash,
             },
             ...prev.activities,
           ].slice(0, 40),
         }));
-        pushToast("On-chain check-in complete (+150 PTS)", "success");
+        pushToast("Removed liquidity on-chain", "success");
       } catch (err) {
-        pushToast(err instanceof Error ? err.message.slice(0, 80) : "Check-in tx failed", "danger");
+        pushToast(err instanceof Error ? err.message.slice(0, 80) : "Remove LP tx failed", "danger");
       } finally {
         setTxPending(false);
       }
-      return;
-    }
+    },
+    [address, commitState, ensureReadyProvider, lpSharesMap, pushToast, requireOnChainWallet, syncOnChain, userState.lpPositions]
+  );
 
-    commitState((prev) => {
-      const nextStreak = prev.lastCheckInDate ? prev.streakDays + 1 : Math.max(1, prev.streakDays + 1);
-      return {
+  const handleDepositVault = useCallback(
+    async (vault: YieldVault, assetAmount: number) => {
+      if (!requireOnChainWallet() || !ONCHAIN_ADDRESSES.vaults[vault.id]) return;
+      try {
+        setTxPending(true);
+        const provider = await ensureReadyProvider();
+        if (!provider || !address) return;
+        const usdValue = assetAmount * TEIZA_TOKENS[vault.asset].priceUsd;
+        const tickets = Math.max(1, Math.round((usdValue / 10) * vault.prizeMultiplier));
+        pushToast(`Depositing ${vault.asset} into ${vault.name}…`, "mono");
+        const hash = await executeOnChainVaultDeposit(provider, address, vault.id, vault.asset, assetAmount);
+        await Promise.all([
+          syncOnChain(),
+          fetchLiveProtocolMetrics().then((m) => {
+            if (m) setLiveMetrics(m);
+          }),
+        ]);
+        commitState((prev) => ({
+          ...prev,
+          activities: [
+            {
+              id: `vault-dep-${Date.now()}`,
+              kind: "vault_deposit" as const,
+              title: `Deposited ${fmtNum(assetAmount, 2)} ${vault.asset} into ${vault.name}`,
+              detail: `Confirmed on TEIZA NEXA · +${tickets.toLocaleString()} tickets`,
+              pointsDelta: 0,
+              timestamp: new Date().toISOString(),
+              txHash: hash,
+            },
+            ...prev.activities,
+          ].slice(0, 40),
+        }));
+        pushToast(`Deposited into ${vault.name}`, "success");
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message.slice(0, 80) : "Vault deposit failed", "danger");
+      } finally {
+        setTxPending(false);
+      }
+    },
+    [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain]
+  );
+
+  const handleWithdrawVault = useCallback(
+    async (vault: YieldVault, assetAmount: number) => {
+      if (!requireOnChainWallet() || !ONCHAIN_ADDRESSES.vaults[vault.id]) return;
+      try {
+        setTxPending(true);
+        const provider = await ensureReadyProvider();
+        if (!provider || !address) return;
+        const hash = await executeOnChainVaultWithdraw(provider, address, vault.id, vault.asset, assetAmount);
+        await Promise.all([
+          syncOnChain(),
+          fetchLiveProtocolMetrics().then((m) => {
+            if (m) setLiveMetrics(m);
+          }),
+        ]);
+        commitState((prev) => ({
+          ...prev,
+          activities: [
+            {
+              id: `vault-wd-${Date.now()}`,
+              kind: "vault_withdraw" as const,
+              title: `Withdrew ${fmtNum(assetAmount, 2)} ${vault.asset} from ${vault.name}`,
+              detail: "Principal returned on-chain",
+              pointsDelta: 0,
+              timestamp: new Date().toISOString(),
+              txHash: hash,
+            },
+            ...prev.activities,
+          ].slice(0, 40),
+        }));
+        pushToast(`Withdrew from ${vault.name}`, "success");
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message.slice(0, 80) : "Vault withdraw failed", "danger");
+      } finally {
+        setTxPending(false);
+      }
+    },
+    [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain]
+  );
+
+  const handleCheckIn = useCallback(async () => {
+    if (!requireOnChainWallet() || !ONCHAIN_ADDRESSES.pioneer) return;
+    const todayNum = Math.floor(Date.now() / 86_400_000);
+    if (userState.lastCheckInDay >= todayNum) return;
+    try {
+      setTxPending(true);
+      const provider = await ensureReadyProvider();
+      if (!provider || !address) return;
+      const hash = await executeOnChainCheckIn(provider, address);
+      await syncOnChain();
+      commitState((prev) => ({
         ...prev,
-        streakDays: nextStreak,
-        lastCheckInDate: today,
-        points: prev.points + 150,
+        lastCheckInDate: todayIsoDate(),
         activities: [
           {
             id: `checkin-${Date.now()}`,
             kind: "checkin" as const,
-            title: "Daily Pioneer Check-In",
-            detail: `Day ${nextStreak} streak active`,
+            title: "Daily Pioneer Check-In (On-Chain)",
+            detail: "Confirmed on TEIZA NEXA",
             pointsDelta: 150,
             timestamp: new Date().toISOString(),
+            txHash: hash,
           },
           ...prev.activities,
         ].slice(0, 40),
-      };
-    });
-    pushToast("Daily check-in complete (+150 PTS)", "accent");
-  }, [address, canTransactOnChain, commitState, ensureReadyProvider, pushToast, syncOnChain, userState.lastCheckInDate]);
+      }));
+      pushToast("On-chain check-in complete (+150 PTS)", "success");
+    } catch (err) {
+      pushToast(err instanceof Error ? err.message.slice(0, 80) : "Check-in tx failed", "danger");
+    } finally {
+      setTxPending(false);
+    }
+  }, [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain, userState.lastCheckInDay]);
+
+  const handleBindReferral = useCallback(
+    async (referrer: string) => {
+      if (!requireOnChainWallet() || !ONCHAIN_ADDRESSES.pioneer) return;
+      const trimmed = referrer.trim();
+      if (!isAddress(trimmed)) {
+        pushToast("Enter a valid 0x referrer address", "danger");
+        return;
+      }
+      if (address && trimmed.toLowerCase() === address.toLowerCase()) {
+        pushToast("You cannot refer your own wallet", "danger");
+        return;
+      }
+      try {
+        setTxPending(true);
+        const provider = await ensureReadyProvider();
+        if (!provider || !address) return;
+        const hash = await executeOnChainBindReferral(provider, address, trimmed);
+        await syncOnChain();
+        commitState((prev) => ({
+          ...prev,
+          activities: [
+            {
+              id: `ref-${Date.now()}`,
+              kind: "checkin" as const,
+              title: `Bound referrer ${trimmed.slice(0, 6)}…${trimmed.slice(-4)}`,
+              detail: "Confirmed on ProcureXPioneer",
+              pointsDelta: 0,
+              timestamp: new Date().toISOString(),
+              txHash: hash,
+            },
+            ...prev.activities,
+          ].slice(0, 40),
+        }));
+        pushToast("Referrer bound on-chain", "success");
+      } catch (err) {
+        pushToast(err instanceof Error ? err.message.slice(0, 80) : "Bind referral failed", "danger");
+      } finally {
+        setTxPending(false);
+      }
+    },
+    [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain]
+  );
 
   const handleCopyReferral = useCallback(() => {
+    if (!address) {
+      openModal();
+      pushToast("Connect your wallet to generate your referral link", "mono");
+      return;
+    }
     const url =
       typeof window !== "undefined"
-        ? `${window.location.origin}/app?ref=${userState.referralCode}`
-        : `https://procurex.teiza/app?ref=${userState.referralCode}`;
+        ? `${window.location.origin}/?ref=${address}`
+        : `https://procurex.teiza/?ref=${address}`;
     navigator.clipboard?.writeText(url).catch(() => {});
-    pushToast("Referral invite link copied", "accent");
-  }, [pushToast, userState.referralCode]);
+    pushToast("Referral invite link copied", "success");
+  }, [address, openModal, pushToast]);
 
   function switchTab(next: AppTab) {
     setSelectedLaunchToken(null);
@@ -917,94 +798,99 @@ export function ProcureXApp({
         </div>
 
         <main className="relative z-10 mx-auto max-w-[1320px] px-4 pt-8 sm:px-6 sm:pt-10">
-        {selectedLaunchToken ? (
-          <TokenDetailView
-            item={selectedLaunchToken}
-            myrcBalance={userState.balances.MYRC ?? 0}
-            usdcBalance={userState.balances.USDC ?? 0}
-            balances={userState.balances}
-            onBack={() => switchTab("explore")}
-            onRefresh={refreshAllLaunchData}
-            onToast={pushToast}
-          />
-        ) : (
-          <>
-            {tab === "explore" && (
-              <ExploreTab
-                launches={launches}
-                liveMetrics={liveMetrics}
-                recentActivities={userState.activities}
-                onSelectTab={switchTab}
-                onSelectLaunchToken={openLaunchToken}
-                onSelectSwapPair={openSwapPair}
-                onClaimFaucet={handleClaimFaucet}
-              />
-            )}
+          {selectedLaunchToken ? (
+            <TokenDetailView
+              item={selectedLaunchToken}
+              myrcBalance={userState.balances.MYRC ?? 0}
+              usdcBalance={userState.balances.USDC ?? 0}
+              balances={userState.balances}
+              onBack={() => switchTab("explore")}
+              onRefresh={refreshAllLaunchData}
+              onToast={pushToast}
+            />
+          ) : (
+            <>
+              {tab === "explore" && (
+                <ExploreTab
+                  launches={launches}
+                  liveMetrics={liveMetrics}
+                  recentActivities={userState.activities}
+                  onSelectTab={switchTab}
+                  onSelectLaunchToken={openLaunchToken}
+                  onSelectSwapPair={openSwapPair}
+                  onClaimFaucet={handleClaimFaucet}
+                />
+              )}
 
-            {tab === "trade" && (
-              <TradeTab
-                tokenIn={tokenIn}
-                tokenOut={tokenOut}
-                onChangeTokenIn={setTokenIn}
-                onChangeTokenOut={setTokenOut}
-                balances={userState.balances}
-                recentSwaps={userState.activities}
-                onExecuteSwap={handleExecuteSwap}
-                onClaimFaucet={handleClaimFaucet}
-                faucetClaimed={userState.faucetClaimed}
-                liveOnChain={liveOnChain}
-                txPending={txPending}
-              />
-            )}
+              {tab === "trade" && (
+                <TradeTab
+                  tokenIn={tokenIn}
+                  tokenOut={tokenOut}
+                  onChangeTokenIn={setTokenIn}
+                  onChangeTokenOut={setTokenOut}
+                  balances={userState.balances}
+                  recentSwaps={userState.activities}
+                  onExecuteSwap={handleExecuteSwap}
+                  onClaimFaucet={handleClaimFaucet}
+                  faucetClaimed={userState.faucetClaimed}
+                  liveOnChain={liveOnChain}
+                  liveMetrics={liveMetrics}
+                  txPending={txPending}
+                />
+              )}
 
-            {tab === "pools" && (
-              <PoolsTab
-                lpPositions={userState.lpPositions}
-                balances={userState.balances}
-                selectedPoolId={selectedPoolId}
-                onSelectPool={setSelectedPoolId}
-                onAddLiquidity={handleAddLiquidity}
-                onRemoveLiquidity={handleRemoveLiquidity}
-                liveMetrics={liveMetrics}
-              />
-            )}
+              {tab === "pools" && (
+                <PoolsTab
+                  lpPositions={userState.lpPositions}
+                  balances={userState.balances}
+                  selectedPoolId={selectedPoolId}
+                  onSelectPool={setSelectedPoolId}
+                  onAddLiquidity={handleAddLiquidity}
+                  onRemoveLiquidity={handleRemoveLiquidity}
+                  liveMetrics={liveMetrics}
+                />
+              )}
 
-            {tab === "vaults" && (
-              <VaultsTab
-                vaultPositions={userState.vaultPositions}
-                selectedVaultId={selectedVaultId}
-                onSelectVault={setSelectedVaultId}
-                onDepositVault={handleDepositVault}
-                onWithdrawVault={handleWithdrawVault}
-                liveMetrics={liveMetrics}
-              />
-            )}
+              {tab === "vaults" && (
+                <VaultsTab
+                  vaultPositions={userState.vaultPositions}
+                  balances={userState.balances}
+                  selectedVaultId={selectedVaultId}
+                  onSelectVault={setSelectedVaultId}
+                  onDepositVault={handleDepositVault}
+                  onWithdrawVault={handleWithdrawVault}
+                  liveMetrics={liveMetrics}
+                />
+              )}
 
-            {tab === "launch" && (
-              <LaunchTab
-                launches={launches}
-                myrcBalance={userState.balances.MYRC ?? 0}
-                balances={userState.balances}
-                onRefresh={refreshAllLaunchData}
-                onSelectToken={openLaunchToken}
-                onToast={pushToast}
-              />
-            )}
+              {tab === "launch" && (
+                <LaunchTab
+                  launches={launches}
+                  myrcBalance={userState.balances.MYRC ?? 0}
+                  balances={userState.balances}
+                  onRefresh={refreshAllLaunchData}
+                  onSelectToken={openLaunchToken}
+                  onToast={pushToast}
+                />
+              )}
 
-            {tab === "buyback" && <BuybackTab />}
+              {tab === "buyback" && <BuybackTab />}
 
-            {tab === "points" && (
-              <PointsTab
-                address={address}
-                onTeizaChain={onTeizaChain}
-                userState={userState}
-                onCheckIn={handleCheckIn}
-                onCopyReferral={handleCopyReferral}
-              />
-            )}
-          </>
-        )}
-      </main>
+              {tab === "points" && (
+                <PointsTab
+                  address={address}
+                  onTeizaChain={onTeizaChain}
+                  userState={userState}
+                  pendingReferrer={pendingReferrer}
+                  txPending={txPending}
+                  onCheckIn={handleCheckIn}
+                  onBindReferral={handleBindReferral}
+                  onCopyReferral={handleCopyReferral}
+                />
+              )}
+            </>
+          )}
+        </main>
       </div>
 
       <Footer onSelectTab={switchTab} />
@@ -1051,7 +937,7 @@ export function ProcureXApp({
           {[
             {
               label: "Pools",
-              subtitle: "Liquidity & fee APR",
+              subtitle: "Live reserves & fees",
               icon: Layers,
               onClick: () => {
                 setMoreOpen(false);
@@ -1148,6 +1034,7 @@ export function ProcureXApp({
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
         launches={launches}
+        liveMetrics={liveMetrics}
         onSelectLaunchToken={openLaunchToken}
         onSelectToken={(symbol) => {
           setTokenIn(symbol);

@@ -32,25 +32,26 @@ export interface ProcureXUserState {
   activities: ActivityRecord[];
   points: number;
   streakDays: number;
+  lastCheckInDay: number;
   lastCheckInDate: string | null;
   faucetClaimed: boolean;
   swapsCount: number;
   totalVolumeUsd: number;
   referralCode: string;
   referralsCount: number;
+  referrer: string | null;
+  referralActivated: boolean;
 }
 
 const STORAGE_PREFIX = "procurex-state-v1:";
 
 export function makeReferralCode(address: string | null): string {
-  const seed = (address || "guest-nexa").toLowerCase().replace(/^0x/, "");
-  return `PX-${seed.slice(0, 6).toUpperCase()}`;
+  return address || "";
 }
 
 export function createInitialState(address: string | null): ProcureXUserState {
   const balances = {} as Record<TokenSymbol, number>;
   for (const t of TOKEN_LIST) {
-    // Starter demo balances so users can explore immediately; faucet tops up more
     balances[t.symbol] = 0;
   }
   return {
@@ -58,14 +59,17 @@ export function createInitialState(address: string | null): ProcureXUserState {
     lpPositions: {},
     vaultPositions: {},
     activities: [],
-    points: 250, // Genesis welcome allocation
-    streakDays: 1,
+    points: 0,
+    streakDays: 0,
+    lastCheckInDay: 0,
     lastCheckInDate: null,
     faucetClaimed: false,
     swapsCount: 0,
     totalVolumeUsd: 0,
     referralCode: makeReferralCode(address),
     referralsCount: 0,
+    referrer: null,
+    referralActivated: false,
   };
 }
 

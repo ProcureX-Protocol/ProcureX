@@ -1,5 +1,5 @@
 import { ONCHAIN_ADDRESSES } from "./onchain";
-import { LIQUIDITY_POOLS, TEIZA_NEXA_DEVNET, TEIZA_TOKENS, TOKEN_LIST, YIELD_VAULTS } from "./teiza";
+import { LIQUIDITY_POOLS, TEIZA_NEXA_DEVNET, TOKEN_LIST, YIELD_VAULTS } from "./teiza";
 
 export interface DeployedContractEntry {
   group: "Core" | "Tokens" | "Pools" | "Vaults";
@@ -23,7 +23,7 @@ export function getDeployedContractsList(): DeployedContractEntry[] {
   push("Core", "ProcureXRouter", "Multi-hop FX and RWA swap router", ONCHAIN_ADDRESSES.router);
   push("Core", "ProcureXTreasuryAndPrize", "50/30/20 MYRC splitter with buybackAsset gate (non-MYRC routes 70/30)", ONCHAIN_ADDRESSES.treasuryPrize);
   push("Core", "ProcureXBuyback", "TWAP buyback and burn to 0xdead", ONCHAIN_ADDRESSES.buyback);
-  push("Core", "ProcureXPoolFactory", "Creates graduated constant product pools", process.env.NEXT_PUBLIC_ADDR_POOL_FACTORY || null);
+  push("Core", "ProcureXPoolFactory", "Deploys LaunchToken ERC-20s and graduated constant product pools", ONCHAIN_ADDRESSES.poolFactory);
   push("Core", "ComplianceRegistry", "ERC-3643 / SSDID identity registry", ONCHAIN_ADDRESSES.registry);
   push("Core", "ProcureXFaucet", "Devnet test token pack faucet", ONCHAIN_ADDRESSES.faucet);
   push("Core", "ProcureXPioneer", "Season 1 check-in and points", ONCHAIN_ADDRESSES.pioneer);
@@ -89,7 +89,7 @@ export function buildLlmsTxt(origin: string): string {
     "- get_protocol_overview: Network info, live TVL, prize pool, buyback burn stats, and deployed addresses",
     "- list_pools: Live pool reserves, StableFX A=50 flags, fee bps, and ERC-3643 tiers",
     "- quote_swap: Live on-chain quote from ProcureXRouter.quoteExactIn",
-    "- list_launches: Live V2.6 bonding curve and V3 instant pool token launches",
+    "- list_launches: Live V2.8 multi-quote bonding curve and V3 instant pool token launches",
     "- get_token_details: Live token spot state, graduation progress, LP reserves, and optional buy/sell quotes",
     "- build_unsigned_tx: Encodes unsigned calldata (to, data, value) for swaps, launch trades, or vault deposits",
   ];
@@ -104,7 +104,7 @@ export function buildLlmsFullTxt(origin: string): string {
     "# ProcureX Full Protocol Specification",
     "",
     "## Overview",
-    "ProcureX combines a Ringgit StableSwap FX engine (MYRC/USDC and MYRC/USDT with amplification A=50), dual mode Permissionless and ERC-3643/SSDID pools, Shariah aligned 1:1 principal protected No Loss Prize Vaults, a 50/30/20 Treasury/Prize/Buyback revenue flywheel, and a V2.6 bonding curve + V3 instant locked pool launchpad on TEIZA NEXA.",
+    "ProcureX combines a Ringgit StableSwap FX engine (MYRC/USDC and MYRC/USDT with amplification A=50), dual mode Permissionless and ERC-3643/SSDID pools, Shariah aligned 1:1 principal protected No Loss Prize Vaults, a 50/30/20 Treasury/Prize/Buyback revenue flywheel with buybackAsset gating (non-MYRC routes 70% Treasury / 30% Prize / 0% Buyback), and a V2.8 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) bonding curve + V3 instant locked pool launchpad on TEIZA NEXA.",
     "",
     "## Network",
     `- Name: ${TEIZA_NEXA_DEVNET.name}`,
@@ -147,8 +147,9 @@ export function buildLlmsFullTxt(origin: string): string {
     "- V3 Instant Pool: launchInstantPoolWithQuote skips curve, locks 100% initial LP at 0xdead",
     "- Compliance gating: regulated RWA and stock quote pairs enforce SSDID verification end-to-end across curve, fee recipients, and graduated pools",
     "",
-    "## Protocol Flywheel (50 / 30 / 20)",
-    "- ProcureXTreasuryAndPrize splits undistributed MYRC protocol fees: 50% Treasury, 30% Weekly No Loss Prize Pool, 20% Buyback Vault",
+    "## Protocol Flywheel (50 / 30 / 20 & buybackAsset Gate)",
+    "- ProcureXTreasuryAndPrize checks buybackAsset (official MYRC): MYRC protocol fees split 50% Treasury, 30% Weekly No Loss Prize Pool, 20% Buyback Vault",
+    "- Non-MYRC quote tokens bypass ProcureXBuyback and split 70% Treasury / 30% per-token Weekly Prize Pool so foreign quote tokens never get stranded",
     "- ProcureXBuyback enforces cooldown (default 60 min) and per-execution MEV cap (default 10,000 MYRC), burning bought TEIZA to 0xdead",
     "- Automated off-chain keeper script: contracts/script/keeper-buyback.mjs",
     "",
@@ -163,14 +164,18 @@ export function buildLlmsFullTxt(origin: string): string {
     "## Key Solidity Signatures",
     "- Router: quoteExactIn(address[] path, uint256 amountIn) returns (uint256 amountOut, uint256 totalFeeBps)",
     "- Router: swapExactIn(address[] path, uint256 amountIn, uint256 minAmountOut, address recipient, uint256 deadline) returns (uint256 amountOut)",
+    "- Launchpad: getSupportedQuotes() returns (address[])",
     "- Launchpad: getLaunches(uint256 offset, uint256 limit) returns (LaunchInfo[])",
     "- Launchpad: getLaunch(address token) returns (LaunchInfo)",
-    "- Launchpad: quoteBuy(address token, uint256 myrcIn) returns (uint256 tokensOut, uint256 feeMyrc)",
-    "- Launchpad: quoteSell(address token, uint256 tokensIn) returns (uint256 myrcOut, uint256 feeMyrc)",
-    "- Launchpad: buy(address token, uint256 myrcIn, uint256 minTokensOut, uint256 deadline)",
-    "- Launchpad: sell(address token, uint256 tokensIn, uint256 minMyrcOut, uint256 deadline)",
-    "- Launchpad: buyWithToken(address tokenIn, address launchToken, uint256 amountIn, uint256 minTokensOut, uint256 deadline)",
-    "- Launchpad: sellToToken(address launchToken, address tokenOut, uint256 tokensIn, uint256 minTokenOut, uint256 deadline)",
+    "- Launchpad: launchAndBuyWithQuote(address quoteToken, string name, string symbol, string metadataURI, address creatorFeeRecipient, uint256 initialQuoteIn, uint256 minTokensOut, uint256 deadline) returns (address token)",
+    "- Launchpad: launchInstantPoolWithQuote(address quoteToken, string name, string symbol, string metadataURI, address creatorFeeRecipient, uint256 initialQuoteLiquidity, uint256 deadline) returns (address token, address pool)",
+    "- Launchpad: quoteBuy(address token, uint256 quoteIn) returns (uint256 tokensOut, uint256 feeQuote)",
+    "- Launchpad: quoteSell(address token, uint256 tokensIn) returns (uint256 quoteOut, uint256 feeQuote)",
+    "- Launchpad: buy(address token, uint256 quoteIn, uint256 minTokensOut, uint256 deadline)",
+    "- Launchpad: sell(address token, uint256 tokensIn, uint256 minQuoteOut, uint256 deadline)",
+    "- Launchpad: buyWithToken(address tokenIn, address launchToken, uint256 amountIn, uint256 minQuoteFromZap, uint256 minTokensOut, uint256 deadline)",
+    "- Launchpad: sellToToken(address launchToken, address tokenOut, uint256 tokensIn, uint256 minQuoteFromZap, uint256 minTokenOut, uint256 deadline)",
+    "- Launchpad: claimCreatorFeesFor(address quoteToken) returns (uint256 amount)",
     "- GraduatedPool: swap(address tokenIn, uint256 amountIn, uint256 minAmountOut, address recipient, uint256 deadline)",
     "- GraduatedPool: addLiquidity(uint256 tokenDesired, uint256 myrcDesired, uint256 minToken, uint256 minMyrc, address recipient, uint256 deadline)",
     "- GraduatedPool: removeLiquidity(uint256 shareAmount, uint256 minToken, uint256 minMyrc, address recipient, uint256 deadline)",
@@ -195,7 +200,5 @@ export function buildLlmsFullTxt(origin: string): string {
     "```",
   ];
 
-  // Keep reference to TEIZA_TOKENS used cleanly for static sanity
-  void TEIZA_TOKENS;
   return sections.join("\n");
 }

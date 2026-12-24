@@ -56,7 +56,8 @@ export function Header({
         key: string;
         symbol: string;
         metric: string;
-        changePct: number;
+        subLabel?: string;
+        changePct: number | null;
         item: LiveLaunchItem;
       }
     | {
@@ -64,7 +65,8 @@ export function Header({
         key: string;
         symbol: string;
         metric: string;
-        changePct: number;
+        subLabel?: string;
+        changePct: number | null;
         tokenIn: TokenSymbol;
         tokenOut: TokenSymbol;
       }
@@ -88,16 +90,15 @@ export function Header({
     }),
     ...LIQUIDITY_POOLS.slice(0, 4).map((p) => {
       const livePool = liveMetrics?.pools[p.id];
-      const tvl = livePool && livePool.tvlUsd > 0 ? livePool.tvlUsd : p.tvlUsd;
-      const first = p.rateSeries[0]?.value ?? 1;
-      const last = p.rateSeries[p.rateSeries.length - 1]?.value ?? first;
-      const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
+      const tvl = livePool ? fmtCompactUsd(livePool.tvlUsd) : "—";
+      const feeLabel = `${(p.feeBps / 100).toFixed(2)}%`;
       return {
         kind: "pool" as const,
         key: `pool-${p.id}`,
         symbol: p.pairLabel,
-        metric: fmtCompactUsd(tvl),
-        changePct,
+        metric: tvl,
+        subLabel: feeLabel,
+        changePct: null as number | null,
         tokenIn: p.tokenA,
         tokenOut: p.tokenB,
       };
@@ -229,14 +230,20 @@ export function Header({
               >
                 <span className="font-semibold text-fg">{entry.symbol}</span>
                 <span className="text-fgSecondary tabular-nums">{entry.metric}</span>
-                <span
-                  className={`font-medium tabular-nums ${
-                    entry.changePct >= 0 ? "text-successText" : "text-dangerText"
-                  }`}
-                >
-                  {entry.changePct >= 0 ? "+" : ""}
-                  {entry.changePct.toFixed(1)}%
-                </span>
+                {entry.changePct !== null ? (
+                  <span
+                    className={`font-medium tabular-nums ${
+                      entry.changePct >= 0 ? "text-successText" : "text-dangerText"
+                    }`}
+                  >
+                    {entry.changePct >= 0 ? "+" : ""}
+                    {entry.changePct.toFixed(1)}%
+                  </span>
+                ) : (
+                  <span className="font-medium text-fgMuted tabular-nums">
+                    {entry.subLabel}
+                  </span>
+                )}
               </button>
             ))}
           </div>

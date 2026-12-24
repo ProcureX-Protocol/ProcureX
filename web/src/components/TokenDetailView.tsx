@@ -328,45 +328,49 @@ export function TokenDetailView({
       }
     }
 
-    // Generate clean 40-bar canvas history anchored from real launch price to live spot price
-    const nowSec = Math.floor(Date.now() / 1000);
-    const launchPriceMyrc = (item.virtualQuote || VIRTUAL_MYRC) / (CURVE_SUPPLY + LP_RESERVE);
-    const startVal = launchPriceMyrc * scale;
-    const endVal = spotPriceMyrc * scale;
-    const count = 40;
-    const seed = item.token.split("").reduce((acc, ch) => acc + ch.charCodeAt(0), 0);
-    const series: ChartCandle[] = [];
-    let prev = startVal;
-    const baseVol = Math.max(item.volumeQuote * myrcUsd, 450) / count;
-
-    for (let i = 0; i < count; i++) {
-      const progress = (i + 1) / count;
-      const wave =
-        Math.sin((i + seed) * 0.62) * 0.035 +
-        Math.cos((i * 1.17 + seed) * 0.45) * 0.022;
-      const target =
-        i === count - 1
-          ? endVal
-          : Math.max(startVal * 0.85, startVal + (endVal - startVal) * progress * (1 + wave));
-      const open = prev;
-      const close = target;
-      const wickUp = Math.abs(Math.sin(i * 1.9 + seed)) * 0.022 + 0.004;
-      const wickDown = Math.abs(Math.cos(i * 1.4 + seed)) * 0.02 + 0.004;
-      const high = Math.max(open, close) * (1 + wickUp);
-      const low = Math.min(open, close) * (1 - wickDown);
-      const vol = baseVol * (0.55 + Math.abs(Math.sin(i * 1.3 + seed)) * 1.45);
-      series.push({
-        time: nowSec - (count - 1 - i) * bucketSec,
-        open,
-        high,
-        low,
-        close,
-        volume: vol,
-      });
-      prev = close;
+    // Only render real on-chain trade candles. If no trades exist yet, show a clean flat baseline.
+    if (trades.length >= 1) {
+      const oldest = trades[trades.length - 1];
+      const baseTime = item.createdAt && item.createdAt < oldest.timestamp ? item.createdAt : oldest.timestamp - bucketSec;
+      const launchPriceQuote = (item.virtualQuote || VIRTUAL_MYRC) / (CURVE_SUPPLY + LP_RESERVE);
+      const startPrice = launchPriceQuote * scale;
+      const candles: ChartCandle[] = [
+        {
+          time: baseTime,
+          open: startPrice,
+          high: startPrice,
+          low: startPrice,
+          close: startPrice,
+          volume: 0,
+        },
+      ];
+      let prevClose = startPrice;
+      const chronological = [...trades].reverse();
+      for (const tr of chronological) {
+        const close = tr.priceMyrc * scale;
+        candles.push({
+          time: tr.timestamp,
+          open: prevClose,
+          high: Math.max(prevClose, close),
+          low: Math.min(prevClose, close),
+          close,
+          volume: tr.usdAmount,
+        });
+        prevClose = close;
+      }
+      return { candles, isLiveTrades: true };
     }
 
-    return { candles: series, isLiveTrades: trades.length >= 2 };
+    const nowSec = Math.floor(Date.now() / 1000);
+    const baseline = spotPriceMyrc * scale;
+    const startSec = item.createdAt && item.createdAt < nowSec ? item.createdAt : nowSec - bucketSec;
+    return {
+      candles: [
+        { time: startSec, open: baseline, high: baseline, low: baseline, close: baseline, volume: 0 },
+        { time: nowSec, open: baseline, high: baseline, low: baseline, close: baseline, volume: 0 },
+      ],
+      isLiveTrades: false,
+    };
   }, [analytics, item, myrcUsd, timeframe, chartMetric, spotPriceMyrc]);
 
   function copyValue(key: string, val: string) {
@@ -449,7 +453,7 @@ export function TokenDetailView({
     if (!provider || !address) return;
     try {
       setPending(true);
-      onToast(`Adding community LP to ${item.symbol} / MYRC…`, "mono");
+      onToast(`Adding community LP to ${item.symbol} / ${quoteSym}…`, "mono");
       await executeGradPoolAddLiquidity(provider, address, item, parsedLpMyrc, Math.max(slippageBps, 150));
       await Promise.all([onRefresh(), loadAnalytics(), loadGradLp()]);
       const bal = await fetchLaunchBalance(item.token, address);
@@ -539,16 +543,21 @@ export function TokenDetailView({
                   <span className="font-medium text-fg">{item.symbol}</span>
                   <span className="text-fgMuted">/</span>
                   <span className="inline-flex items-center gap-1 font-medium text-accentText">
-                    MYRC
+                    {quoteSym}
                   </span>
                   <span className="text-fgMuted">·</span>
-                  <span>Pays its creator (70% MYRC)</span>
+                  <span>Pays its creator (70% {quoteSym})</span>
+                  {item.complianceGated && (
+                    <span className="rounded bg-elevated px-1.5 py-0.5 text-[10px] font-semibold text-fgSecondary">
+                      SSDID
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
 
             <div className="text-xs text-fgMuted">
-              On-chain V2.6 launch · {fmtAge(item.createdAt)} ·{" "}
+              On-chain V2.8 launch · {fmtAge(item.createdAt)} ·{" "}
               <a
                 href={`${TEIZA_NEXA_DEVNET.explorerUrl}/address/${item.token}`}
                 target="_blank"
@@ -635,7 +644,7 @@ export function TokenDetailView({
                 ${spotPriceUsd < 0.01 ? spotPriceUsd.toFixed(5) : spotPriceUsd.toFixed(4)}
               </div>
               <div className="text-[11px] text-fgMuted tabular-nums">
-                {spotPriceMyrc.toFixed(5)} MYRC
+                {spotPriceMyrc.toFixed(5)} {quoteSym}
               </div>
             </div>
             <div>
@@ -658,13 +667,13 @@ export function TokenDetailView({
                 {fmtCompactUsd(mcapUsd)}
               </div>
               <div className="text-[11px] text-fgMuted tabular-nums">
-                {fmtNum(mcapMyrc, 0)} MYRC
+                {fmtNum(mcapMyrc, 0)} {quoteSym}
               </div>
             </div>
             <div>
               <div className="text-[11px] text-fgMuted">Vol. all time</div>
               <div className="mt-1 text-lg font-semibold text-fg tabular-nums">
-                {fmtCompactUsd(item.volumeMyrc * myrcUsd)}
+                {fmtCompactUsd(item.volumeQuote * myrcUsd)}
               </div>
               <div className="text-[11px] text-fgMuted tabular-nums">
                 {totalTrades} trades indexed
@@ -695,7 +704,7 @@ export function TokenDetailView({
             <div>
               <div className="text-[11px] text-fgMuted">Fees paid</div>
               <div className="mt-1 text-lg font-semibold text-fg tabular-nums">
-                {fmtNum(totalFeesMyrc, 2)} MYRC
+                {fmtNum(totalFeesMyrc, 2)} {quoteSym}
               </div>
               <div className="text-[11px] text-fgMuted tabular-nums">
                 {fmtNum(creatorEarnedMyrc, 2)} to creator
@@ -785,7 +794,7 @@ export function TokenDetailView({
             <p className="mt-2.5 text-[11px] text-fgMuted">
               {chartData.isLiveTrades
                 ? "Scroll to zoom · drag to pan · double-click to reset · live from TEIZA NEXA trades."
-                : "Scroll to zoom · drag to pan · double-click to reset · live trade candles stream automatically as swaps execute."}
+                : "Launch baseline · Awaiting first trade"}
             </p>
           </section>
 
@@ -827,7 +836,7 @@ export function TokenDetailView({
                     <thead>
                       <tr className="text-[11px] text-fgMuted">
                         <th className="py-2 pr-3 font-medium">Side</th>
-                        <th className="px-3 py-2 font-medium text-right">MYRC</th>
+                        <th className="px-3 py-2 font-medium text-right">{quoteSym}</th>
                         <th className="px-3 py-2 font-medium text-right">Dollars</th>
                         <th className="px-3 py-2 font-medium text-right">{item.symbol}</th>
                         <th className="px-3 py-2 font-medium text-right">Price</th>
@@ -983,7 +992,7 @@ export function TokenDetailView({
                       </div>
                       <div className="flex items-center gap-3 tabular-nums">
                         <span className="font-medium text-accentText">
-                          {fmtNum(ev.myrcAmount, 2)} MYRC
+                          {fmtNum(ev.myrcAmount, 2)} {quoteSym}
                         </span>
                         <a
                           href={txExplorerUrl(ev.txHash)}
@@ -1013,28 +1022,32 @@ export function TokenDetailView({
                   <div className="flex justify-between">
                     <span className="text-fgMuted">Total paid</span>
                     <span className="font-semibold text-fg tabular-nums">
-                      {fmtNum(totalFeesMyrc, 3)} MYRC
+                      {fmtNum(totalFeesMyrc, 3)} {quoteSym}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-fgMuted">The creator&apos;s share (70%)</span>
                     <span className="font-semibold text-accentText tabular-nums">
-                      {fmtNum(creatorEarnedMyrc, 3)} MYRC
+                      {fmtNum(creatorEarnedMyrc, 3)} {quoteSym}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-fgMuted">To ProcureX (30%)</span>
                     <span className="font-semibold text-fg tabular-nums">
-                      {fmtNum(protocolFeesMyrc, 3)} MYRC
+                      {fmtNum(protocolFeesMyrc, 3)} {quoteSym}
                     </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-fgMuted">Protocol flywheel</span>
-                    <span className="text-fgSecondary">50% Treasury · 30% Prize · 20% Burn</span>
+                    <span className="text-fgSecondary">
+                      {quoteSym === "MYRC"
+                        ? "50% Treasury · 30% Prize · 20% Burn"
+                        : "70% Treasury · 30% Prize"}
+                    </span>
                   </div>
                 </div>
                 <p className="mt-4 text-[11px] leading-relaxed text-fgMuted">
-                  Counted strictly in MYRC. Creator fees never dump the project token into its own
+                  Counted strictly in {quoteSym}. Creator fees never dump the project token into its own
                   pool.
                 </p>
               </div>
@@ -1048,9 +1061,11 @@ export function TokenDetailView({
                 </p>
                 <div className="mt-4 space-y-2 text-xs">
                   <div className="flex justify-between">
-                    <span className="text-fgMuted">Current raised MYRC</span>
+                    <span className="text-fgMuted">Current raised {quoteSym}</span>
                     <span className="font-semibold text-fg tabular-nums">
-                      {item.graduated ? "50,000 MYRC (Graduated)" : `${fmtNum(item.realMyrc, 0)} MYRC`}
+                      {item.graduated
+                        ? `${fmtNum(item.graduationTarget, item.graduationTarget < 10 ? 2 : 0)} ${quoteSym} (Graduated)`
+                        : `${fmtNum(item.realQuote, item.realQuote < 10 ? 3 : 0)} ${quoteSym}`}
                     </span>
                   </div>
                   {item.graduated && gradLp && (
@@ -1058,7 +1073,7 @@ export function TokenDetailView({
                       <div className="flex justify-between">
                         <span className="text-fgMuted">Pool reserves</span>
                         <span className="font-medium text-fg tabular-nums">
-                          {fmtNum(gradLp.reserveMyrc, 1)} MYRC / {fmtNum(gradLp.reserveToken, 0)} {item.symbol}
+                          {fmtNum(gradLp.reserveMyrc, gradLp.reserveMyrc < 10 ? 3 : 1)} {quoteSym} / {fmtNum(gradLp.reserveToken, 0)} {item.symbol}
                         </span>
                       </div>
                       {address && (
@@ -1066,7 +1081,7 @@ export function TokenDetailView({
                           <span className="text-fgMuted">Your community LP</span>
                           <span className="font-medium text-fg tabular-nums">
                             {gradLp.userShares > 0n
-                              ? `${gradLp.userSharePct.toFixed(2)}% (${fmtNum(gradLp.userMyrcAmount, 1)} MYRC)`
+                              ? `${gradLp.userSharePct.toFixed(2)}% (${fmtNum(gradLp.userMyrcAmount, 1)} ${quoteSym})`
                               : "0%"}
                           </span>
                         </div>
@@ -1100,13 +1115,13 @@ export function TokenDetailView({
                       <div className="space-y-2.5">
                         <div>
                           <div className="flex items-center justify-between text-[11px] text-fgMuted">
-                            <span>MYRC to add</span>
+                            <span>{quoteSym} to add</span>
                             <button
                               type="button"
-                              onClick={() => setLpMyrcStr(floorAmountString(myrcBalance, 6))}
+                              onClick={() => setLpMyrcStr(floorAmountString(quoteBalance, 6))}
                               className="text-fgSecondary transition hover:text-fg tabular-nums"
                             >
-                              Bal: {fmtNum(myrcBalance, 2)}
+                              Bal: {fmtNum(quoteBalance, 2)}
                             </button>
                           </div>
                           <input
@@ -1159,7 +1174,7 @@ export function TokenDetailView({
                           <span>Withdrawable position</span>
                           <span className="font-medium text-fg tabular-nums">
                             {gradLp && gradLp.userShares > 0n
-                              ? `${fmtNum(gradLp.userMyrcAmount, 2)} MYRC + ${fmtNum(gradLp.userTokenAmount, 2)} ${item.symbol}`
+                              ? `${fmtNum(gradLp.userMyrcAmount, 2)} ${quoteSym} + ${fmtNum(gradLp.userTokenAmount, 2)} ${item.symbol}`
                               : "No community LP"}
                           </span>
                         </div>
@@ -1192,22 +1207,24 @@ export function TokenDetailView({
               {/* Proportional Split Bar */}
               <div className="flex h-2 w-full overflow-hidden rounded-full bg-inset">
                 <div className="h-full bg-fg" style={{ width: "70%" }} />
-                <div className="h-full bg-accent" style={{ width: "15%" }} />
+                <div className="h-full bg-accent" style={{ width: quoteSym === "MYRC" ? "15%" : "21%" }} />
                 <div className="h-full bg-accentText" style={{ width: "9%" }} />
-                <div className="h-full bg-fgMuted" style={{ width: "6%" }} />
+                {quoteSym === "MYRC" && <div className="h-full bg-fgMuted" style={{ width: "6%" }} />}
               </div>
               <div className="mt-2 flex items-center justify-between text-[10px] text-fgMuted tabular-nums">
                 <span>Creator 0.70%</span>
-                <span>Treasury 0.15%</span>
+                <span>Treasury {quoteSym === "MYRC" ? "0.15%" : "0.21%"}</span>
                 <span>Prize 0.09%</span>
-                <span>Burn 0.06%</span>
+                {quoteSym === "MYRC" && <span>Burn 0.06%</span>}
               </div>
 
               <div className="mt-5 space-y-2.5 text-xs">
                 <div className="flex justify-between gap-2">
                   <span className="text-fgMuted">Graduation</span>
                   <span className="font-medium text-fg">
-                    {item.graduated ? "Graduated for good" : "Auto at 50,000 MYRC"}
+                    {item.graduated
+                      ? "Graduated for good"
+                      : `Auto at ${fmtNum(item.graduationTarget, item.graduationTarget < 10 ? 2 : 0)} ${quoteSym}`}
                   </span>
                 </div>
                 <div className="flex justify-between gap-2">
@@ -1244,7 +1261,7 @@ export function TokenDetailView({
                 <div className="flex justify-between gap-2">
                   <span className="text-fgMuted">Launch terms</span>
                   <span className="font-medium text-fg">
-                    {item.v3Instant ? "V3 Instant Locked" : "V2.6 Bonding Curve"}
+                    {item.v3Instant ? "V3 Instant Locked" : "V2.8 Bonding Curve"}
                   </span>
                 </div>
               </div>
@@ -1463,7 +1480,7 @@ export function TokenDetailView({
           <div className="rounded-2xl bg-surface p-5">
             <div className="flex items-center justify-between pb-3">
               <h3 className="text-[14px] font-semibold text-fg">Creator fees</h3>
-              <span className="text-[11px] font-medium text-accentText">70% MYRC</span>
+              <span className="text-[11px] font-medium text-accentText">70% {quoteSym}</span>
             </div>
 
             <div className="space-y-2.5 text-xs">
@@ -1485,19 +1502,19 @@ export function TokenDetailView({
               <div className="flex items-center justify-between">
                 <span className="text-fgMuted">Earned so far</span>
                 <span className="font-semibold text-fg tabular-nums">
-                  {fmtNum(creatorEarnedMyrc, 3)} MYRC
+                  {fmtNum(creatorEarnedMyrc, 3)} {quoteSym}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-fgMuted">Pool claimable</span>
                 <span className="font-semibold text-fg tabular-nums">
-                  {fmtNum(item.poolCreatorFeesMyrc, 3)} MYRC
+                  {fmtNum(item.poolCreatorFeesMyrc, 3)} {quoteSym}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-fgMuted">Curve claimable (you)</span>
                 <span className="font-semibold text-accentText tabular-nums">
-                  {fmtNum(curveClaimable, 3)} MYRC
+                  {fmtNum(curveClaimable, 3)} {quoteSym}
                 </span>
               </div>
             </div>
@@ -1511,7 +1528,7 @@ export function TokenDetailView({
                     onClick={() => handleClaim(item.graduatedPool)}
                     className="flex h-10 w-full items-center justify-center rounded-xl bg-accentSoft text-xs font-semibold text-accentText transition hover:bg-elevated"
                   >
-                    Claim Pool MYRC ({fmtNum(item.poolCreatorFeesMyrc, 2)})
+                    Claim Pool {quoteSym} ({fmtNum(item.poolCreatorFeesMyrc, 2)})
                   </button>
                 )}
                 {curveClaimable > 0 && (
@@ -1521,13 +1538,13 @@ export function TokenDetailView({
                     onClick={() => handleClaim()}
                     className="flex h-10 w-full items-center justify-center rounded-xl bg-elevated text-xs font-semibold text-fg transition hover:bg-rowHover"
                   >
-                    Claim Curve MYRC ({fmtNum(curveClaimable, 2)})
+                    Claim Curve {quoteSym} ({fmtNum(curveClaimable, 2)})
                   </button>
                 )}
               </div>
             ) : (
               <p className="mt-3 text-[11px] text-fgMuted">
-                The recipient wallet can claim accrued MYRC fees and rotate its recipient address anytime.
+                The recipient wallet can claim accrued {quoteSym} fees and rotate its recipient address anytime.
               </p>
             )}
 

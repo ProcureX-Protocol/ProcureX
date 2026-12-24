@@ -44,13 +44,6 @@ const LAUNCHPAD_VIEW_ABI = [
       },
     ],
   },
-  {
-    type: "function",
-    name: "claimableCreatorFees",
-    stateMutability: "view",
-    inputs: [{ name: "account", type: "address" }],
-    outputs: [{ name: "", type: "uint256" }],
-  },
 ] as const;
 
 const ERC20_BAL_ABI = [
@@ -71,6 +64,9 @@ const CURVE_SOLD_EVENT = parseAbiItem(
 );
 const CREATOR_CLAIMED_EVENT = parseAbiItem(
   "event CreatorFeesClaimed(address indexed recipient, uint256 amountMyrc)"
+);
+const CREATOR_CLAIMED_BY_TOKEN_EVENT = parseAbiItem(
+  "event CreatorFeesClaimedByToken(address indexed recipient, address indexed quoteToken, uint256 amount)"
 );
 const TOKEN_GRADUATED_EVENT = parseAbiItem(
   "event TokenGraduated(address indexed token, address indexed pool, uint256 myrcLiquidity, uint256 tokenLiquidity, uint256 lockedLpShares)"
@@ -299,6 +295,29 @@ export async function GET(
           }
         } catch {}
       })(),
+      (async () => {
+        try {
+          const logs = await client.getLogs({
+            address: lpAddr,
+            event: CREATOR_CLAIMED_BY_TOKEN_EVENT,
+            args: { quoteToken: info.quoteToken },
+            fromBlock,
+            toBlock: head,
+          });
+          for (const l of logs) {
+            const amt = Number(formatUnits(l.args.amount ?? 0n, qDec));
+            const ts = await blockTs(l.blockNumber);
+            feeEvents.push({
+              kind: "Claim",
+              myrcAmount: amt,
+              creatorFeeMyrc: amt,
+              actor: l.args.recipient ?? ZERO_ADDR,
+              txHash: l.transactionHash,
+              timestamp: ts,
+            });
+          }
+        } catch {}
+      })(),
       ...(poolAddr
         ? [
             (async () => {
@@ -356,10 +375,11 @@ export async function GET(
                 });
                 for (const l of logs) {
                   const ts = await blockTs(l.blockNumber);
+                  const claimedAmt = Number(formatUnits(l.args.amountMyrc ?? 0n, qDec));
                   feeEvents.push({
                     kind: "Claim",
-                    myrcAmount: Number(formatUnits(l.args.amountMyrc ?? 0n, 18)),
-                    creatorFeeMyrc: Number(formatUnits(l.args.amountMyrc ?? 0n, 18)),
+                    myrcAmount: claimedAmt,
+                    creatorFeeMyrc: claimedAmt,
                     actor: l.args.recipient ?? ZERO_ADDR,
                     txHash: l.transactionHash,
                     timestamp: ts,

@@ -107,7 +107,7 @@ export function Footer({ onSelectTab }: FooterProps) {
             <ul className="space-y-2.5 text-[13px] text-fgMuted">
               <li>StableSwap FX (A=50)</li>
               <li>ERC-3643 / SSDID Rails</li>
-              <li>70% MYRC Creator Fees</li>
+              <li>70% Quote-Asset Creator Fees</li>
               <li>0.00% Graduation Drop</li>
             </ul>
           </div>
@@ -166,7 +166,7 @@ export function Footer({ onSelectTab }: FooterProps) {
         </div>
 
         <div className="mt-12 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-inset/80 px-4 py-3 text-xs text-fgMuted">
-          <span>ProcureX · V2.6 on TEIZA NEXA · Zero custody · Liquidity locked at 0xdead</span>
+          <span>ProcureX · V2.8 on TEIZA NEXA · Zero custody · Liquidity locked at 0xdead</span>
           <span>Built for TEIZA</span>
         </div>
       </div>

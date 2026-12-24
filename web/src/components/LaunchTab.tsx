@@ -214,7 +214,7 @@ export function LaunchTab({
 
       {!configured && (
         <div className="rounded-2xl bg-surface p-6 text-center text-xs text-fgMuted">
-          Launchpad V2.6 not configured yet. Restart dev server to load NEXT_PUBLIC_ADDR_LAUNCHPAD.
+          Launchpad V2.8 not configured yet. Restart dev server to load NEXT_PUBLIC_ADDR_LAUNCHPAD.
         </div>
       )}
 

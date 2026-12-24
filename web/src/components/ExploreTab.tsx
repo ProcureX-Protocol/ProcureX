@@ -33,7 +33,7 @@ interface ExploreTabProps {
 }
 
 type CategoryFilter = "ALL" | "LAUNCHES" | "GRADUATED" | "FX" | "RWA";
-type QuoteFilter = "ALL" | "MYRC" | "USDC" | "SUKUK" | "XAUm";
+type QuoteFilter = "ALL" | "MYRC" | "USDC" | "TEIZA" | "SUKUK" | "XAUm";
 type SortKey = "VALUE" | "VOLUME" | "PROGRESS" | "NEWEST";
 
 interface MarketRow {
@@ -52,62 +52,11 @@ interface MarketRow {
   volumeLabel: string;
   progressPct: number;
   statusLabel: string;
-  changePct: number;
-  spark: number[];
+  changePct: number | null;
   launchItem?: LiveLaunchItem;
   poolTokenIn?: TokenSymbol;
   poolTokenOut?: TokenSymbol;
   poolId?: string;
-}
-
-function makeSpark(seed: string, slope: number): number[] {
-  let h = 0;
-  for (let i = 0; i < seed.length; i++) h = (h * 31 + seed.charCodeAt(i)) % 1000;
-  const pts: number[] = [];
-  let v = 35 + (h % 25);
-  for (let i = 0; i < 16; i++) {
-    const wave = Math.sin((i + h) * 0.7) * 8 + Math.cos(i * 1.1 + h * 0.2) * 5;
-    v = Math.max(8, Math.min(92, v + wave * 0.35 + slope));
-    pts.push(v);
-  }
-  return pts;
-}
-
-function MiniSparkline({
-  points,
-  positive = true,
-  className = "h-7 w-20",
-}: {
-  points: number[];
-  positive?: boolean;
-  className?: string;
-}) {
-  const max = Math.max(...points, 1);
-  const min = Math.min(...points, 0);
-  const span = Math.max(max - min, 1);
-  const d = points
-    .map((p, i) => {
-      const x = (i / Math.max(points.length - 1, 1)) * 100;
-      const y = 29 - ((p - min) / span) * 23 - 2;
-      return `${i === 0 ? "M" : "L"}${x.toFixed(1)},${y.toFixed(1)}`;
-    })
-    .join(" ");
-  const area = `${d} L100,32 L0,32 Z`;
-  const strokeCol = positive ? "var(--success-text)" : "var(--danger-text)";
-  const fillCol = positive ? "rgba(34, 197, 94, 0.16)" : "rgba(239, 68, 68, 0.16)";
-  return (
-    <svg viewBox="0 0 100 32" className={className} preserveAspectRatio="none" aria-hidden="true">
-      <path d={area} fill={fillCol} />
-      <path
-        d={d}
-        fill="none"
-        stroke={strokeCol}
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-    </svg>
-  );
 }
 
 export function ExploreTab({
@@ -135,7 +84,7 @@ export function ExploreTab({
       const qSym = item.quoteSymbol;
       const qDecFmt = item.realQuote < 10 ? 3 : 0;
       const volDecFmt = item.volumeQuote < 10 ? 3 : 0;
-      const qFilterTag = (["MYRC", "USDC", "SUKUK", "XAUm"].includes(qSym) ? qSym : "MYRC") as QuoteFilter;
+      const qFilterTag = (["MYRC", "USDC", "TEIZA", "SUKUK", "XAUm"].includes(qSym) ? qSym : "MYRC") as QuoteFilter;
       return {
         kind: "launch",
         id: `launch-${item.token}`,
@@ -161,41 +110,38 @@ export function ExploreTab({
         progressPct: item.progressPct,
         statusLabel: item.graduated ? "Graduated" : `${item.progressPct.toFixed(1)}% curve`,
         changePct,
-        spark: makeSpark(item.symbol, changePct >= 0 ? 1.4 : -1.2),
         launchItem: item,
       };
     });
 
     const poolRows: MarketRow[] = LIQUIDITY_POOLS.map((p) => {
       const livePool = liveMetrics?.pools[p.id];
-      const tvl = livePool && livePool.tvlUsd > 0 ? livePool.tvlUsd : p.tvlUsd;
+      const tvl = livePool ? livePool.tvlUsd : 0;
+      const accruedFees = livePool ? livePool.accruedFeesUsd : 0;
       const isRwa = p.complianceMode === "ERC-3643 / SSDID";
       const qs: QuoteFilter[] = [];
       if (p.tokenA === "MYRC" || p.tokenB === "MYRC") qs.push("MYRC");
       if (p.tokenA === "USDC" || p.tokenB === "USDC") qs.push("USDC");
+      if (p.tokenA === "TEIZA" || p.tokenB === "TEIZA") qs.push("TEIZA");
       if (p.tokenA === "SUKUK" || p.tokenB === "SUKUK") qs.push("SUKUK");
       if (p.tokenA === "XAUm" || p.tokenB === "XAUm") qs.push("XAUm");
-      const first = p.rateSeries[0]?.value ?? 1;
-      const last = p.rateSeries[p.rateSeries.length - 1]?.value ?? first;
-      const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
       return {
         kind: "pool",
         id: `pool-${p.id}`,
         name: p.pairLabel,
         symbol: `${p.tokenA}/${p.tokenB}`,
         pairLabel: p.pairLabel,
-        quoteBadge: isRwa ? "ERC-3643" : livePool?.isStableFX ? "StableFX A=50" : "Official",
+        quoteBadge: isRwa ? "ERC-3643" : livePool?.isStableFX ? "StableFX A=50" : "Pool",
         subline: `${(p.feeBps / 100).toFixed(2)}% fee · ${p.category}`,
         category: isRwa ? "RWA" : "FX",
         quotes: qs,
         primaryValue: tvl,
-        primaryLabel: fmtCompactUsd(tvl),
-        volumeValue: p.volume24hUsd,
-        volumeLabel: fmtCompactUsd(p.volume24hUsd),
+        primaryLabel: livePool ? fmtCompactUsd(tvl) : "—",
+        volumeValue: accruedFees,
+        volumeLabel: livePool ? fmtCompactUsd(accruedFees) : "—",
         progressPct: 100,
         statusLabel: isRwa ? "SSDID Gated" : livePool?.isStableFX ? "StableFX" : "Active Pool",
-        changePct,
-        spark: p.rateSeries.slice(-16).map((pt) => pt.value),
+        changePct: null,
         poolTokenIn: p.tokenA,
         poolTokenOut: p.tokenB,
         poolId: p.id,
@@ -242,9 +188,9 @@ export function ExploreTab({
   const trendingItems = useMemo(() => {
     const sortedLaunches = [...launches].sort(
       (a, b) =>
-        b.volumeMyrc * 0.2252 +
-        b.realMyrc * 0.2252 -
-        (a.volumeMyrc * 0.2252 + a.realMyrc * 0.2252)
+        b.volumeQuote * b.quotePriceUsd +
+        b.realQuote * b.quotePriceUsd -
+        (a.volumeQuote * a.quotePriceUsd + a.realQuote * a.quotePriceUsd)
     );
     const launchSlice = sortedLaunches.slice(0, 10).map((item) => {
       const launchPx = item.virtualQuote / 1_000_000;
@@ -262,35 +208,29 @@ export function ExploreTab({
         metric: item.graduated
           ? `${fmtNum(item.volumeQuote, item.volumeQuote < 10 ? 3 : 0)} ${qSym}`
           : `${fmtNum(item.realQuote, item.realQuote < 10 ? 3 : 0)} ${qSym}`,
-        changePct,
+        changePct: changePct as number | null,
         image: item.meta.image,
-        spark: makeSpark(item.symbol, changePct >= 0 ? 1.5 : -1.2),
+        subLabel: item.graduated ? "Graduated" : `${item.progressPct.toFixed(1)}% curve`,
         launchItem: item,
       };
     });
     const remaining = Math.max(0, 10 - launchSlice.length);
-    const sortedPools = [...LIQUIDITY_POOLS].sort((a, b) => {
-      const aTvl = liveMetrics?.pools[a.id]?.tvlUsd || a.tvlUsd;
-      const bTvl = liveMetrics?.pools[b.id]?.tvlUsd || b.tvlUsd;
-      return bTvl - aTvl;
-    });
+    const sortedPools = [...LIQUIDITY_POOLS].sort(
+      (a, b) => (liveMetrics?.pools[b.id]?.tvlUsd ?? 0) - (liveMetrics?.pools[a.id]?.tvlUsd ?? 0)
+    );
     const poolSlice = sortedPools.slice(0, remaining).map((p) => {
       const livePool = liveMetrics?.pools[p.id];
-      const tvl = livePool && livePool.tvlUsd > 0 ? livePool.tvlUsd : p.tvlUsd;
-      const first = p.rateSeries[0]?.value ?? 1;
-      const last = p.rateSeries[p.rateSeries.length - 1]?.value ?? first;
-      const changePct = first > 0 ? ((last - first) / first) * 100 : 0;
       return {
         kind: "pool" as const,
         key: `tr-p-${p.id}`,
         name: p.pairLabel,
         symbol: p.tokenA,
-        badge: p.complianceMode === "ERC-3643 / SSDID" ? "ERC-3643" : "Official",
-        metric: fmtCompactUsd(tvl),
-        changePct,
+        badge: p.complianceMode === "ERC-3643 / SSDID" ? "ERC-3643" : livePool?.isStableFX ? "StableFX" : "Pool",
+        metric: livePool ? fmtCompactUsd(livePool.tvlUsd) : "—",
+        changePct: null as number | null,
+        subLabel: `${(p.feeBps / 100).toFixed(2)}% fee`,
         tokenA: p.tokenA,
         tokenB: p.tokenB,
-        spark: p.rateSeries.slice(-16).map((pt) => pt.value),
       };
     });
     return [...launchSlice, ...poolSlice].slice(0, 10);
@@ -326,10 +266,7 @@ export function ExploreTab({
     [allRows]
   );
 
-  const totalTvlUsd =
-    liveMetrics && liveMetrics.totalLiveTvlUsd > 0
-      ? liveMetrics.totalLiveTvlUsd
-      : LIQUIDITY_POOLS.reduce((sum, p) => sum + p.tvlUsd, 0);
+  const totalTvlUsd = liveMetrics?.totalLiveTvlUsd ?? 0;
 
   function openRow(row: MarketRow) {
     if (row.kind === "launch" && row.launchItem) {
@@ -349,9 +286,9 @@ export function ExploreTab({
             <span className="font-normal italic text-accentText">meets fair launch.</span>
           </h1>
           <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-fgSecondary">
-            Deploy immutable tokens with 70% MYRC creator fees and 0.00% graduation drop, trade
-            Ringgit StableFX (<span className="text-fg">A=50</span>), and earn principal protected
-            prizes, settled on TEIZA NEXA.
+            Deploy immutable tokens paired with MYRC, USDC, TEIZA, SUKUK, or XAUm with 70% quote
+            asset creator fees and 0.00% graduation drop, trade Ringgit StableFX (
+            <span className="text-fg">A=50</span>), and earn principal protected prizes on TEIZA NEXA.
           </p>
 
           <div className="mt-7 flex flex-wrap items-center gap-3">
@@ -391,7 +328,7 @@ export function ExploreTab({
               <div className="mt-1 text-2xl font-semibold tracking-tight text-fg tabular-nums sm:text-3xl">
                 70%
               </div>
-              <div className="mt-0.5 text-[11px] text-fgMuted">Paid strictly in MYRC</div>
+              <div className="mt-0.5 text-[11px] text-fgMuted">Paid in paired quote asset</div>
             </div>
             <div>
               <div className="text-[11px] font-medium text-fgMuted">Protocol flywheel</div>
@@ -513,20 +450,22 @@ export function ExploreTab({
                   <div className="truncate text-sm font-semibold text-fg tabular-nums">
                     {item.metric}
                   </div>
-                  <div
-                    className={`text-[11px] font-medium tabular-nums ${
-                      item.changePct >= 0 ? "text-successText" : "text-dangerText"
-                    }`}
-                  >
-                    {item.changePct >= 0 ? "+" : ""}
-                    {item.changePct.toFixed(1)}%
-                  </div>
+                  {item.changePct !== null ? (
+                    <div
+                      className={`text-[11px] font-medium tabular-nums ${
+                        item.changePct >= 0 ? "text-successText" : "text-dangerText"
+                      }`}
+                    >
+                      {item.changePct >= 0 ? "+" : ""}
+                      {item.changePct.toFixed(1)}%
+                    </div>
+                  ) : (
+                    <div className="text-[11px] text-fgMuted tabular-nums">{item.subLabel}</div>
+                  )}
                 </div>
-                <MiniSparkline
-                  points={item.spark}
-                  positive={item.changePct >= 0}
-                  className="h-6 w-14 shrink-0"
-                />
+                {item.changePct !== null && (
+                  <span className="text-[10px] text-fgMuted tabular-nums">{item.subLabel}</span>
+                )}
               </div>
             </button>
           ))}
@@ -604,7 +543,7 @@ export function ExploreTab({
         {/* Quote-pair filter tiles & sort controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            {(["ALL", "MYRC", "USDC", "SUKUK", "XAUm"] as QuoteFilter[]).map((q) => (
+            {(["ALL", "MYRC", "USDC", "TEIZA", "SUKUK", "XAUm"] as QuoteFilter[]).map((q) => (
               <button
                 key={q}
                 type="button"
@@ -624,7 +563,7 @@ export function ExploreTab({
             {(
               [
                 { id: "VALUE", label: "TVL / Raised" },
-                { id: "VOLUME", label: "Volume" },
+                { id: "VOLUME", label: "Volume / Fees" },
                 { id: "PROGRESS", label: "Progress" },
                 { id: "NEWEST", label: "Newest" },
               ] as Array<{ id: SortKey; label: string }>
@@ -695,21 +634,20 @@ export function ExploreTab({
                     </div>
 
                     <div className="flex shrink-0 items-center gap-2.5">
-                      <MiniSparkline
-                        points={row.spark}
-                        positive={row.changePct >= 0}
-                        className="hidden h-6 w-12 sm:block"
-                      />
                       <div className="text-right tabular-nums">
                         <div className="text-[13px] font-semibold text-fg">{row.primaryLabel}</div>
-                        <div
-                          className={`text-[11px] font-medium ${
-                            row.changePct >= 0 ? "text-successText" : "text-dangerText"
-                          }`}
-                        >
-                          {row.changePct >= 0 ? "+" : ""}
-                          {row.changePct.toFixed(1)}%
-                        </div>
+                        {row.changePct !== null ? (
+                          <div
+                            className={`text-[11px] font-medium ${
+                              row.changePct >= 0 ? "text-successText" : "text-dangerText"
+                            }`}
+                          >
+                            {row.changePct >= 0 ? "+" : ""}
+                            {row.changePct.toFixed(1)}%
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-fgMuted">{row.volumeLabel} fees</div>
+                        )}
                       </div>
                     </div>
                   </button>
@@ -724,9 +662,9 @@ export function ExploreTab({
                     <th className="w-10 px-3 py-2.5">#</th>
                     <th className="px-3 py-2.5">Token / Market</th>
                     <th className="px-3 py-2.5">Pair</th>
-                    <th className="px-3 py-2.5">Trend</th>
+                    <th className="px-3 py-2.5">Mode</th>
                     <th className="px-3 py-2.5 text-right">Raised / TVL</th>
-                    <th className="px-3 py-2.5 text-right">Volume</th>
+                    <th className="px-3 py-2.5 text-right">Volume / Fees</th>
                     <th className="px-3 py-2.5 text-right">Status</th>
                   </tr>
                 </thead>
@@ -773,23 +711,23 @@ export function ExploreTab({
                       <td className="px-3 py-3 text-xs font-medium text-fgSecondary">
                         {row.pairLabel}
                       </td>
-                      <td className="px-3 py-3">
-                        <MiniSparkline
-                          points={row.spark}
-                          positive={row.changePct >= 0}
-                          className="h-6 w-16"
-                        />
+                      <td className="px-3 py-3 text-xs text-fgMuted">
+                        <span>{row.quoteBadge}</span>
                       </td>
                       <td className="px-3 py-3 text-right tabular-nums">
                         <div className="text-[13px] font-semibold text-fg">{row.primaryLabel}</div>
-                        <div
-                          className={`text-[11px] font-medium ${
-                            row.changePct >= 0 ? "text-successText" : "text-dangerText"
-                          }`}
-                        >
-                          {row.changePct >= 0 ? "+" : ""}
-                          {row.changePct.toFixed(1)}%
-                        </div>
+                        {row.changePct !== null ? (
+                          <div
+                            className={`text-[11px] font-medium ${
+                              row.changePct >= 0 ? "text-successText" : "text-dangerText"
+                            }`}
+                          >
+                            {row.changePct >= 0 ? "+" : ""}
+                            {row.changePct.toFixed(1)}%
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-fgMuted">Live on-chain</div>
+                        )}
                       </td>
                       <td className="px-3 py-3 text-right text-xs text-fgSecondary tabular-nums">
                         {row.volumeLabel}
@@ -849,20 +787,21 @@ export function ExploreTab({
                     <div>
                       <div className="text-[10px] text-fgMuted">Raised / TVL</div>
                       <div className="text-sm font-semibold text-fg tabular-nums">{row.primaryLabel}</div>
-                      <div
-                        className={`text-[11px] font-medium tabular-nums ${
-                          row.changePct >= 0 ? "text-successText" : "text-dangerText"
-                        }`}
-                      >
-                        {row.changePct >= 0 ? "+" : ""}
-                        {row.changePct.toFixed(1)}%
-                      </div>
+                      {row.changePct !== null ? (
+                        <div
+                          className={`text-[11px] font-medium tabular-nums ${
+                            row.changePct >= 0 ? "text-successText" : "text-dangerText"
+                          }`}
+                        >
+                          {row.changePct >= 0 ? "+" : ""}
+                          {row.changePct.toFixed(1)}%
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-fgMuted tabular-nums">
+                          {row.volumeLabel} fees
+                        </div>
+                      )}
                     </div>
-                    <MiniSparkline
-                      points={row.spark}
-                      positive={row.changePct >= 0}
-                      className="h-7 w-16"
-                    />
                   </div>
                   {row.kind === "launch" && (
                     <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-inset">
@@ -903,14 +842,18 @@ export function ExploreTab({
                       <div className="text-xs font-semibold text-fg tabular-nums">
                         {row.volumeLabel}
                       </div>
-                      <div
-                        className={`text-[10px] font-medium tabular-nums ${
-                          row.changePct >= 0 ? "text-successText" : "text-dangerText"
-                        }`}
-                      >
-                        {row.changePct >= 0 ? "+" : ""}
-                        {row.changePct.toFixed(1)}%
-                      </div>
+                      {row.changePct !== null ? (
+                        <div
+                          className={`text-[10px] font-medium tabular-nums ${
+                            row.changePct >= 0 ? "text-successText" : "text-dangerText"
+                          }`}
+                        >
+                          {row.changePct >= 0 ? "+" : ""}
+                          {row.changePct.toFixed(1)}%
+                        </div>
+                      ) : (
+                        <div className="text-[10px] text-fgMuted tabular-nums">fees</div>
+                      )}
                     </div>
                   </button>
                 ))}
@@ -983,9 +926,10 @@ export function ExploreTab({
             className="rounded-2xl bg-surface p-5 text-left transition hover:bg-rowHover"
           >
             <Rocket className="h-5 w-5 text-accentText" />
-            <div className="mt-4 text-[15px] font-semibold text-fg">Launchpad V2/V3</div>
+            <div className="mt-4 text-[15px] font-semibold text-fg">Launchpad V2.8</div>
             <p className="mt-1.5 text-xs leading-relaxed text-fgSecondary">
-              70% MYRC creator fees, 60s anti-snipe + 5% cap, 2-way USDC Zap, and 0.00% graduation drop.
+              Multi-quote &amp; stock/RWA pairing, 70% quote-asset creator fees, 60s anti-snipe,
+              2/3-hop Auto Zap, and 0.00% graduation drop.
             </p>
           </button>
           <button

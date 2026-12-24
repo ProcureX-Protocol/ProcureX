@@ -157,7 +157,7 @@ const TOOLS = [
   {
     name: "list_launches",
     description:
-      "Returns live V2.6 bonding curve and V3 instant pool token launches from ProcureXLaunchpad.",
+      "Returns live V2.8 multi-quote bonding curve and V3 instant pool token launches from ProcureXLaunchpad.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -172,7 +172,8 @@ const TOOLS = [
       type: "object",
       properties: {
         tokenAddress: { type: "string", description: "0x launch token contract address" },
-        quoteBuyMyrc: { type: "number", description: "Optional MYRC amount to quote buying" },
+        quoteBuyAmount: { type: "number", description: "Optional quote-token amount to quote buying" },
+        quoteBuyMyrc: { type: "number", description: "Deprecated alias for quoteBuyAmount" },
         quoteSellTokens: { type: "number", description: "Optional token amount to quote selling" },
       },
       required: ["tokenAddress"],
@@ -222,7 +223,16 @@ function isTokenSymbol(s: unknown): s is TokenSymbol {
 
 function textResult(data: unknown, isError = false) {
   return {
-    content: [{ type: "text", text: JSON.stringify(data, null, 2) }],
+    content: [
+      {
+        type: "text",
+        text: JSON.stringify(
+          data,
+          (_key, value) => (typeof value === "bigint" ? value.toString() : value),
+          2
+        ),
+      },
+    ],
     isError,
   };
 }
@@ -310,13 +320,17 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       if (!item) {
         return textResult({ error: "Token not found on ProcureXLaunchpad" }, true);
       }
+      const rawBuyAmt =
+        typeof args.quoteBuyAmount === "number" && args.quoteBuyAmount > 0
+          ? args.quoteBuyAmount
+          : typeof args.quoteBuyMyrc === "number" && args.quoteBuyMyrc > 0
+            ? args.quoteBuyMyrc
+            : 0;
       const [gradLp, buyQuote, sellQuote] = await Promise.all([
         item.graduated && item.graduatedPool !== ZERO_ADDR
           ? fetchGraduatedPoolLpState(item.graduatedPool, undefined, item.quoteDecimals)
           : Promise.resolve(null),
-        typeof args.quoteBuyMyrc === "number" && args.quoteBuyMyrc > 0
-          ? quoteLaunchBuy(item, args.quoteBuyMyrc)
-          : Promise.resolve(null),
+        rawBuyAmt > 0 ? quoteLaunchBuy(item, rawBuyAmt) : Promise.resolve(null),
         typeof args.quoteSellTokens === "number" && args.quoteSellTokens > 0
           ? quoteLaunchSell(item, args.quoteSellTokens)
           : Promise.resolve(null),

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { ArrowLeft, Search, ShieldCheck } from "lucide-react";
-import { floorAmountString, fmtCompactUsd, fmtUsd } from "@/lib/format";
+import { floorAmountString, fmtCompactUsd, fmtNum, fmtUsd } from "@/lib/format";
 import type { LiveProtocolMetrics } from "@/lib/onchain";
 import type { LpPosition } from "@/lib/store";
 import {
@@ -12,7 +12,6 @@ import {
   type PoolCategory,
   type TokenSymbol,
 } from "@/lib/teiza";
-import { DottedAreaChart } from "./DottedAreaChart";
 import { PairAvatar } from "./TokenAvatar";
 
 interface PoolsTabProps {
@@ -26,7 +25,7 @@ interface PoolsTabProps {
 }
 
 type FilterId = "All" | PoolCategory;
-type SortKey = "tvl" | "volume" | "apr" | "multiplier";
+type SortKey = "tvl" | "fees" | "feeBps" | "multiplier";
 
 const FILTERS: FilterId[] = ["All", "Sovereign FX", "Core", "RWA & Sukuk", "ERC-3643"];
 
@@ -50,21 +49,9 @@ export function PoolsTab({
     [selectedPoolId]
   );
 
-  const totalTvl = useMemo(
-    () =>
-      liveMetrics && liveMetrics.totalLiveTvlUsd > 0
-        ? liveMetrics.totalLiveTvlUsd
-        : LIQUIDITY_POOLS.reduce((acc, p) => acc + p.tvlUsd, 0),
-    [liveMetrics]
-  );
-  const totalVol = useMemo(
-    () => LIQUIDITY_POOLS.reduce((acc, p) => acc + p.volume24hUsd, 0),
-    []
-  );
-  const totalFees = useMemo(
-    () => LIQUIDITY_POOLS.reduce((acc, p) => acc + p.fees24hUsd, 0),
-    []
-  );
+  const totalTvl = liveMetrics?.totalLiveTvlUsd ?? 0;
+  const totalAccruedFees = liveMetrics?.totalAccruedFeesUsd ?? 0;
+  const totalTreasuryRevenue = liveMetrics?.treasuryRevenueUsd ?? 0;
   const userLpTotal = useMemo(
     () => Object.values(lpPositions).reduce((acc, p) => acc + p.usdValue, 0),
     [lpPositions]
@@ -84,24 +71,30 @@ export function PoolsTab({
       return true;
     });
     return [...list].sort((a, b) => {
-      if (sortBy === "volume") return b.volume24hUsd - a.volume24hUsd;
-      if (sortBy === "apr") return b.aprPct - a.aprPct;
+      if (sortBy === "fees") {
+        return (liveMetrics?.pools[b.id]?.accruedFeesUsd ?? 0) - (liveMetrics?.pools[a.id]?.accruedFeesUsd ?? 0);
+      }
+      if (sortBy === "feeBps") return a.feeBps - b.feeBps;
       if (sortBy === "multiplier") return b.pointsMultiplier - a.pointsMultiplier;
-      const tvlA = liveMetrics?.pools[a.id]?.tvlUsd ?? a.tvlUsd;
-      const tvlB = liveMetrics?.pools[b.id]?.tvlUsd ?? b.tvlUsd;
-      return tvlB - tvlA;
+      return (liveMetrics?.pools[b.id]?.tvlUsd ?? 0) - (liveMetrics?.pools[a.id]?.tvlUsd ?? 0);
     });
   }, [filter, query, sortBy, liveMetrics]);
 
-  // Morpho-style Pool Detail View
+  // Pool Detail View
   if (selectedPool) {
+    const livePool = liveMetrics?.pools[selectedPool.id] ?? null;
     const userPos = lpPositions[selectedPool.id];
     const amt = Number.parseFloat(amountStr) || 0;
-    const liveSelectedTvl = liveMetrics?.pools[selectedPool.id]?.tvlUsd ?? selectedPool.tvlUsd;
+    const liveSelectedTvl = livePool?.tvlUsd ?? 0;
     const poolAfterUsd = liveSelectedTvl + (mode === "ADD" ? amt : 0);
     const sharePct =
-      poolAfterUsd > 0 ? ((mode === "ADD" ? (userPos?.usdValue ?? 0) + amt : Math.max(0, (userPos?.usdValue ?? 0) - amt)) / poolAfterUsd) * 100 : 0;
-    const estDailyFees = (amt * (selectedPool.aprPct / 100)) / 365;
+      poolAfterUsd > 0
+        ? ((mode === "ADD"
+            ? (userPos?.usdValue ?? 0) + amt
+            : Math.max(0, (userPos?.usdValue ?? 0) - amt)) /
+            poolAfterUsd) *
+          100
+        : 0;
     const estPoints = Math.round(amt * 0.25 * selectedPool.pointsMultiplier);
     const halfUsd = amt / 2;
     const needA = halfUsd / TEIZA_TOKENS[selectedPool.tokenA].priceUsd;
@@ -118,6 +111,11 @@ export function PoolsTab({
         ? amt > 0 && !insufficientAdd
         : amt > 0 && Boolean(userPos) && amt <= (userPos?.usdValue ?? 0) + 1e-6;
 
+    const reserveAUsd = livePool ? livePool.reserveA * TEIZA_TOKENS[selectedPool.tokenA].priceUsd : 0;
+    const reserveBUsd = livePool ? livePool.reserveB * TEIZA_TOKENS[selectedPool.tokenB].priceUsd : 0;
+    const totalResUsd = reserveAUsd + reserveBUsd;
+    const resAPct = totalResUsd > 0 ? (reserveAUsd / totalResUsd) * 100 : 50;
+
     return (
       <div className="space-y-5">
         <button
@@ -130,7 +128,7 @@ export function PoolsTab({
         </button>
 
         <div className="grid items-start gap-6 lg:grid-cols-[1.45fr_0.95fr]">
-          {/* Left Analytics Column (shows below LP card on mobile) */}
+          {/* Left Analytics Column */}
           <div className="order-2 space-y-4 lg:order-1">
             <div className="rounded-2xl bg-surface p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
@@ -161,45 +159,70 @@ export function PoolsTab({
 
               <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
                 <div className="rounded-xl bg-inset p-3.5">
-                  <div className="text-[11px] text-fgMuted">TVL</div>
+                  <div className="text-[11px] text-fgMuted">Live TVL</div>
                   <div className="mt-1 text-base font-semibold text-fg tabular-nums">
-                    {fmtCompactUsd(liveSelectedTvl)}
+                    {livePool ? fmtCompactUsd(liveSelectedTvl) : "—"}
                   </div>
                 </div>
                 <div className="rounded-xl bg-inset p-3.5">
-                  <div className="text-[11px] text-fgMuted">24h Volume</div>
+                  <div className="text-[11px] text-fgMuted">Fee Tier</div>
                   <div className="mt-1 text-base font-semibold text-fg tabular-nums">
-                    {fmtCompactUsd(selectedPool.volume24hUsd)}
+                    {(selectedPool.feeBps / 100).toFixed(2)}%
                   </div>
                 </div>
                 <div className="rounded-xl bg-inset p-3.5">
-                  <div className="text-[11px] text-fgMuted">24h Fees</div>
+                  <div className="text-[11px] text-fgMuted">Accrued Protocol Fees</div>
                   <div className="mt-1 text-base font-semibold text-fg tabular-nums">
-                    {fmtCompactUsd(selectedPool.fees24hUsd)}
+                    {livePool ? fmtUsd(livePool.accruedFeesUsd) : "—"}
                   </div>
                 </div>
                 <div className="rounded-xl bg-inset p-3.5">
-                  <div className="text-[11px] text-fgMuted">Real Fee APR</div>
-                  <div className="mt-1 text-base font-semibold text-successText tabular-nums">
-                    {selectedPool.aprPct.toFixed(2)}%
+                  <div className="text-[11px] text-fgMuted">Spot Rate</div>
+                  <div className="mt-1 text-base font-semibold text-fg tabular-nums">
+                    {livePool && livePool.spotRate > 0 ? fmtNum(livePool.spotRate, 4) : "—"}
                   </div>
                 </div>
               </div>
 
-              <div className="mt-6">
-                <DottedAreaChart
-                  points={selectedPool.tvlSeries}
-                  tone="accent"
-                  heightClass="h-48"
-                  headerLabel="Pool TVL history (7D)"
-                  formatValue={(v) => fmtCompactUsd(v)}
-                  footerMode="dates"
-                />
+              {/* Live Reserve Ratio Bar */}
+              <div className="mt-6 rounded-xl bg-inset p-4">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-medium text-fgSecondary">On-Chain Reserves</span>
+                  <span className="text-fgMuted tabular-nums">
+                    {livePool ? fmtCompactUsd(totalResUsd) : "Loading…"}
+                  </span>
+                </div>
+                <div className="mt-3 flex h-2.5 w-full overflow-hidden rounded-full bg-surface">
+                  <div
+                    className="h-full bg-fg transition-all duration-300"
+                    style={{ width: `${Math.max(5, Math.min(95, resAPct))}%` }}
+                  />
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-lg bg-surface p-3">
+                    <div className="text-[11px] text-fgMuted">{selectedPool.tokenA} Reserve</div>
+                    <div className="mt-0.5 text-sm font-semibold text-fg tabular-nums">
+                      {livePool ? fmtNum(livePool.reserveA, 2) : "—"}
+                    </div>
+                    <div className="text-[10px] text-fgMuted tabular-nums">
+                      {livePool ? `${fmtCompactUsd(reserveAUsd)} (${resAPct.toFixed(1)}%)` : "—"}
+                    </div>
+                  </div>
+                  <div className="rounded-lg bg-surface p-3">
+                    <div className="text-[11px] text-fgMuted">{selectedPool.tokenB} Reserve</div>
+                    <div className="mt-0.5 text-sm font-semibold text-fg tabular-nums">
+                      {livePool ? fmtNum(livePool.reserveB, 2) : "—"}
+                    </div>
+                    <div className="text-[10px] text-fgMuted tabular-nums">
+                      {livePool ? `${fmtCompactUsd(reserveBUsd)} (${(100 - resAPct).toFixed(1)}%)` : "—"}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
 
             <div className="rounded-2xl bg-surface p-5">
-              <h2 className="text-[13px] font-semibold text-fg">Structure & Compliance</h2>
+              <h2 className="text-[13px] font-semibold text-fg">Structure &amp; Compliance</h2>
               <div className="mt-3 space-y-2.5 text-xs">
                 <div className="flex items-center justify-between rounded-xl bg-inset px-4 py-3">
                   <span className="text-fgMuted">Curve Design</span>
@@ -215,16 +238,16 @@ export function PoolsTab({
                   </span>
                 </div>
                 <div className="flex items-center justify-between rounded-xl bg-inset px-4 py-3">
-                  <span className="text-fgMuted">Reward Mechanism</span>
+                  <span className="text-fgMuted">Fee Split</span>
                   <span className="font-medium text-accentText">
-                    Real Trading-Fee Share (Shariah-Compatible)
+                    80% LPs · 20% Protocol Flywheel
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Right Sticky Liquidity Card (prioritized first on mobile) */}
+          {/* Right Sticky Liquidity Card */}
           <div className="order-1 rounded-2xl bg-surface p-5 lg:sticky lg:top-20 lg:order-2">
             <div className="grid grid-cols-2 gap-1 rounded-xl bg-inset p-1">
               {(["ADD", "REMOVE"] as const).map((m) => (
@@ -296,9 +319,15 @@ export function PoolsTab({
                 <span className="font-medium text-fg tabular-nums">{sharePct.toFixed(4)}%</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-fgMuted">Est. daily real fees</span>
+                <span className="text-fgMuted">Required {selectedPool.tokenA}</span>
                 <span className="font-medium text-fg tabular-nums">
-                  {fmtUsd(mode === "ADD" ? estDailyFees : 0)}
+                  {mode === "ADD" ? fmtNum(needA, 2) : "—"}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-fgMuted">Required {selectedPool.tokenB}</span>
+                <span className="font-medium text-fg tabular-nums">
+                  {mode === "ADD" ? fmtNum(needB, 2) : "—"}
                 </span>
               </div>
               <div className="flex items-center justify-between">
@@ -309,9 +338,9 @@ export function PoolsTab({
               </div>
               {mode === "ADD" && amt > 0 && (
                 <div className="flex items-center justify-between">
-                  <span className="text-fgMuted">Immediate points boost</span>
-                  <span className="font-semibold text-accentText tabular-nums">
-                    +{estPoints.toLocaleString()} PTS
+                  <span className="text-fgMuted">LP reference score</span>
+                  <span className="font-semibold text-fg tabular-nums">
+                    {estPoints.toLocaleString()} pts weight
                   </span>
                 </div>
               )}
@@ -353,38 +382,32 @@ export function PoolsTab({
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">Liquidity Pools</h1>
         <p className="text-[13px] text-fgSecondary">
-          Curated dual-mode pools on TEIZA NEXA. Earn real swap fees and boosted Pioneer Season 1 multipliers.
+          Live dual-mode pools on TEIZA NEXA. All reserves, TVL, and accrued protocol fees are read directly on-chain.
         </p>
       </div>
 
-      {/* KPI Strip */}
+      {/* Live On-Chain KPI Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl bg-surface p-5">
-          <div className="text-xs text-fgMuted">Total Value Locked</div>
+          <div className="text-xs text-fgMuted">Live Total Value Locked</div>
           <div className="mt-1.5 text-xl font-semibold tracking-tight text-fg tabular-nums sm:text-2xl">
-            {fmtCompactUsd(
-              liveMetrics && liveMetrics.totalLiveTvlUsd > 0 ? totalTvl : totalTvl + userLpTotal
-            )}
+            {liveMetrics ? fmtCompactUsd(totalTvl) : "—"}
           </div>
         </div>
         <div className="rounded-2xl bg-surface p-5">
-          <div className="text-xs text-fgMuted">24h Swap Volume</div>
+          <div className="text-xs text-fgMuted">Accrued Protocol Fees</div>
           <div className="mt-1.5 text-xl font-semibold tracking-tight text-fg tabular-nums sm:text-2xl">
-            {fmtCompactUsd(totalVol)}
+            {liveMetrics ? fmtUsd(totalAccruedFees) : "—"}
           </div>
         </div>
         <div className="rounded-2xl bg-surface p-5">
-          <div className="text-xs text-fgMuted">
-            {liveMetrics ? "Protocol Revenue (20% cut)" : "24h LP Fees Shared"}
-          </div>
+          <div className="text-xs text-fgMuted">Treasury Revenue</div>
           <div className="mt-1.5 text-xl font-semibold tracking-tight text-accentText tabular-nums sm:text-2xl">
-            {liveMetrics
-              ? fmtUsd(liveMetrics.treasuryRevenueUsd + liveMetrics.totalAccruedFeesUsd)
-              : fmtCompactUsd(totalFees)}
+            {liveMetrics ? fmtUsd(totalTreasuryRevenue) : "—"}
           </div>
         </div>
         <div className="rounded-2xl bg-surface p-5">
-          <div className="text-xs text-fgMuted">Your Liquidity</div>
+          <div className="text-xs text-fgMuted">Your On-Chain LP</div>
           <div className="mt-1.5 text-xl font-semibold tracking-tight text-fg tabular-nums sm:text-2xl">
             {fmtCompactUsd(userLpTotal)}
           </div>
@@ -401,7 +424,7 @@ export function PoolsTab({
               onClick={() => setFilter(f)}
               className={`shrink-0 rounded-xl px-3.5 py-2 text-xs font-medium transition ${
                 filter === f
-                  ? "bg-accent text-accentFg"
+                  ? "bg-cta text-ctaFg"
                   : "bg-surface text-fgSecondary hover:bg-elevated hover:text-fg"
               }`}
             >
@@ -422,7 +445,7 @@ export function PoolsTab({
         </div>
       </div>
 
-      {/* Borderless Morpho-style Table */}
+      {/* Borderless Pool Table */}
       <div className="space-y-2">
         <div className="hidden grid-cols-[1.6fr_0.9fr_0.9fr_0.8fr_0.75fr_0.75fr] gap-4 px-5 py-2 text-[12px] font-medium text-fgMuted md:grid">
           <span>Pool</span>
@@ -431,21 +454,21 @@ export function PoolsTab({
             onClick={() => setSortBy("tvl")}
             className={`text-right transition hover:text-fg ${sortBy === "tvl" ? "text-fg" : ""}`}
           >
-            TVL
+            Live TVL
           </button>
           <button
             type="button"
-            onClick={() => setSortBy("volume")}
-            className={`text-right transition hover:text-fg ${sortBy === "volume" ? "text-fg" : ""}`}
+            onClick={() => setSortBy("fees")}
+            className={`text-right transition hover:text-fg ${sortBy === "fees" ? "text-fg" : ""}`}
           >
-            24h Volume
+            Accrued Fees
           </button>
           <button
             type="button"
-            onClick={() => setSortBy("apr")}
-            className={`text-right transition hover:text-fg ${sortBy === "apr" ? "text-fg" : ""}`}
+            onClick={() => setSortBy("feeBps")}
+            className={`text-right transition hover:text-fg ${sortBy === "feeBps" ? "text-fg" : ""}`}
           >
-            Fee APR
+            Fee Tier
           </button>
           <button
             type="button"
@@ -458,6 +481,7 @@ export function PoolsTab({
         </div>
 
         {filtered.map((pool) => {
+          const livePool = liveMetrics?.pools[pool.id];
           const userUsd = lpPositions[pool.id]?.usdValue ?? 0;
           return (
             <button
@@ -475,12 +499,9 @@ export function PoolsTab({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[14px] font-semibold text-fg">{pool.pairLabel}</span>
-                    <span className="rounded-md bg-inset px-2 py-0.5 text-[10px] font-medium text-fgMuted">
-                      {(pool.feeBps / 100).toFixed(2)}%
-                    </span>
-                    {pool.stableCurve && (
+                    {(pool.stableCurve || livePool?.isStableFX) && (
                       <span className="rounded-md bg-inset px-2 py-0.5 text-[10px] font-medium text-fgSecondary">
-                        Stable FX · A=50
+                        Stable FX · A={livePool?.ampA || 50}
                       </span>
                     )}
                     {pool.complianceMode !== "Open" && (
@@ -494,21 +515,19 @@ export function PoolsTab({
               </div>
 
               <div className="hidden text-right text-[13px] font-medium text-fg tabular-nums md:block">
-                {fmtCompactUsd(
-                  (liveMetrics?.pools[pool.id]?.tvlUsd ?? pool.tvlUsd) + userUsd
-                )}
+                {livePool ? fmtCompactUsd(livePool.tvlUsd) : "—"}
               </div>
 
               <div className="hidden text-right text-[13px] text-fgSecondary tabular-nums md:block">
-                {fmtCompactUsd(pool.volume24hUsd)}
+                {livePool ? fmtUsd(livePool.accruedFeesUsd) : "—"}
               </div>
 
               <div className="text-right tabular-nums">
-                <div className="text-[13px] font-semibold text-successText">
-                  {pool.aprPct.toFixed(2)}%
+                <div className="text-[13px] font-semibold text-fg">
+                  {(pool.feeBps / 100).toFixed(2)}%
                 </div>
                 <div className="text-[11px] text-fgMuted md:hidden">
-                  {fmtCompactUsd(pool.tvlUsd + userUsd)} TVL
+                  {livePool ? `${fmtCompactUsd(livePool.tvlUsd)} TVL` : "—"}
                 </div>
               </div>
 

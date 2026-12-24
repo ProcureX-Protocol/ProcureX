@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Search, X } from "lucide-react";
 import { fmtCompactUsd, fmtNum } from "@/lib/format";
-import type { LiveLaunchItem } from "@/lib/onchain";
+import type { LiveLaunchItem, LiveProtocolMetrics } from "@/lib/onchain";
 import { LIQUIDITY_POOLS, TOKEN_LIST, YIELD_VAULTS, type TokenSymbol } from "@/lib/teiza";
 import { LaunchTokenLogo } from "./LaunchTokenLogo";
 import { PairAvatar, TokenAvatar } from "./TokenAvatar";
@@ -14,6 +14,7 @@ interface CommandPaletteProps {
   open: boolean;
   onClose: () => void;
   launches?: LiveLaunchItem[];
+  liveMetrics?: LiveProtocolMetrics | null;
   onSelectLaunchToken?: (item: LiveLaunchItem) => void;
   onSelectToken: (symbol: TokenSymbol) => void;
   onSelectPool: (poolId: string) => void;
@@ -25,6 +26,7 @@ export function CommandPalette({
   open,
   onClose,
   launches = [],
+  liveMetrics = null,
   onSelectLaunchToken,
   onSelectToken,
   onSelectPool,
@@ -162,15 +164,15 @@ export function CommandPalette({
                         {item.name}
                       </span>
                       <span className="block text-[11px] text-fgMuted">
-                        {item.symbol} / MYRC
+                        {item.symbol} / {item.quoteSymbol}
                       </span>
                     </span>
                   </span>
                   <span className="shrink-0 text-right tabular-nums">
                     <span className="block text-xs font-medium text-fg">
                       {item.graduated
-                        ? `${fmtNum(item.volumeMyrc, 0)} MYRC`
-                        : `${fmtNum(item.realMyrc, 0)} MYRC`}
+                        ? `${fmtNum(item.volumeQuote, item.volumeQuote < 10 ? 3 : 0)} ${item.quoteSymbol}`
+                        : `${fmtNum(item.realQuote, item.realQuote < 10 ? 3 : 0)} ${item.quoteSymbol}`}
                     </span>
                     <span className="block text-[10px] text-accentText">
                       {item.graduated ? "Graduated" : `${item.progressPct.toFixed(0)}% curve`}
@@ -204,10 +206,14 @@ export function CommandPalette({
                     </span>
                   </span>
                   <span className="text-right tabular-nums">
-                    <span className="block text-xs font-medium text-successText">
-                      {p.aprPct.toFixed(2)}% APR
+                    <span className="block text-xs font-medium text-fg">
+                      {liveMetrics?.pools[p.id]
+                        ? fmtCompactUsd(liveMetrics.pools[p.id].tvlUsd)
+                        : "—"}
                     </span>
-                    <span className="block text-[11px] text-fgMuted">{fmtCompactUsd(p.tvlUsd)}</span>
+                    <span className="block text-[11px] text-fgMuted">
+                      {(p.feeBps / 100).toFixed(2)}% fee
+                    </span>
                   </span>
                 </button>
               ))}
@@ -234,8 +240,15 @@ export function CommandPalette({
                       <span className="block text-[11px] text-fgMuted">{v.strategyType}</span>
                     </span>
                   </span>
-                  <span className="text-xs font-medium text-successText tabular-nums">
-                    {v.realAprPct.toFixed(2)}% APR
+                  <span className="text-right tabular-nums">
+                    <span className="block text-xs font-medium text-fg">
+                      {liveMetrics?.vaults[v.id]
+                        ? fmtCompactUsd(liveMetrics.vaults[v.id].tvlUsd)
+                        : "—"}
+                    </span>
+                    <span className="block text-[10px] text-fgMuted">
+                      {v.prizeMultiplier.toFixed(1)}× tickets
+                    </span>
                   </span>
                 </button>
               ))}
