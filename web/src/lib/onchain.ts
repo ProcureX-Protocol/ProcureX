@@ -549,14 +549,37 @@ const VAULT_ASSETS: Array<{ id: string; asset: TokenSymbol }> = [
 
 const ZERO_ADDR: Address = "0x0000000000000000000000000000000000000000";
 
+const liveTokenPricesUsd: Partial<Record<TokenSymbol, number>> = {
+  USDC: 1.0,
+  USDT: 1.0,
+};
+
+export function getLiveTokenPriceUsd(sym: TokenSymbol): number {
+  const live = liveTokenPricesUsd[sym];
+  if (typeof live === "number" && Number.isFinite(live) && live > 0) return live;
+  return TEIZA_TOKENS[sym].priceUsd;
+}
+
 /**
  * Fetches live on-chain reserves, StableSwap curve flags, accrued protocol fees,
- * and treasury/prize balances directly from TEIZA NEXA Devnet RPC.
+ * treasury/prize balances, and derives live USD reference prices from pool reserves.
  */
 export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | null> {
   if (!isOnChainConfigured()) return null;
 
   const pools: Record<string, LivePoolMetric> = {};
+  const rawPools: Record<
+    string,
+    {
+      reserveA: number;
+      reserveB: number;
+      feesA: number;
+      feesB: number;
+      totalShares: bigint;
+      isStableFX: boolean;
+      ampA: number;
+    }
+  > = {};
   const vaults: Record<string, { totalAssets: number; tvlUsd: number; totalPrizeTickets: number }> = {};
   let totalLiveTvlUsd = 0;
   let totalAccruedFeesUsd = 0;
@@ -564,8 +587,9 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
   let weeklyPrizeFundedUsd = 0;
   let prizeEpoch = 1;
 
-  await Promise.all([
-    ...LIQUIDITY_POOLS.map(async (p) => {
+  // Phase 1: read raw reserves across all pools so we can derive USD reference prices
+  await Promise.all(
+    LIQUIDITY_POOLS.map(async (p) => {
       const addr = ONCHAIN_ADDRESSES.pools[p.id];
       if (!addr) return;
       try {
@@ -579,33 +603,75 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
         ]);
         const decA = TEIZA_TOKENS[p.tokenA].decimals;
         const decB = TEIZA_TOKENS[p.tokenB].decimals;
-        const priceA = TEIZA_TOKENS[p.tokenA].priceUsd;
-        const priceB = TEIZA_TOKENS[p.tokenB].priceUsd;
-
-        const reserveA = Number(formatUnits(reserves[0], decA));
-        const reserveB = Number(formatUnits(reserves[1], decB));
-        const tvlUsd = reserveA * priceA + reserveB * priceB;
-        const accruedFeesUsd =
-          Number(formatUnits(feesA, decA)) * priceA +
-          Number(formatUnits(feesB, decB)) * priceB;
-        const spotRate = reserveA > 0 ? reserveB / reserveA : 0;
-
-        pools[p.id] = {
-          reserveA,
-          reserveB,
+        rawPools[p.id] = {
+          reserveA: Number(formatUnits(reserves[0], decA)),
+          reserveB: Number(formatUnits(reserves[1], decB)),
+          feesA: Number(formatUnits(feesA, decA)),
+          feesB: Number(formatUnits(feesB, decB)),
           totalShares,
-          spotRate,
-          tvlUsd,
           isStableFX: stableFlag,
           ampA: Number(amp),
-          accruedFeesUsd,
         };
-        totalLiveTvlUsd += tvlUsd;
-        totalAccruedFeesUsd += accruedFeesUsd;
       } catch {
         // ignore single pool read failure
       }
-    }),
+    })
+  );
+
+  // Derive live USD reference prices from pool reserves (no oracle needed)
+  const myrcUsdc = rawPools["myrc-usdc"];
+  const myrcUsdt = rawPools["myrc-usdt"];
+  if (myrcUsdc && myrcUsdc.reserveA > 0 && myrcUsdc.reserveB > 0) {
+    liveTokenPricesUsd.MYRC = myrcUsdc.reserveB / myrcUsdc.reserveA;
+  } else if (myrcUsdt && myrcUsdt.reserveA > 0 && myrcUsdt.reserveB > 0) {
+    liveTokenPricesUsd.MYRC = myrcUsdt.reserveB / myrcUsdt.reserveA;
+  }
+  const myrcUsd = getLiveTokenPriceUsd("MYRC");
+
+  const teizaUsdc = rawPools["teiza-usdc"];
+  const teizaMyrc = rawPools["teiza-myrc"];
+  if (teizaUsdc && teizaUsdc.reserveA > 0 && teizaUsdc.reserveB > 0) {
+    liveTokenPricesUsd.TEIZA = teizaUsdc.reserveB / teizaUsdc.reserveA;
+  } else if (teizaMyrc && teizaMyrc.reserveA > 0 && teizaMyrc.reserveB > 0) {
+    liveTokenPricesUsd.TEIZA = (teizaMyrc.reserveB / teizaMyrc.reserveA) * myrcUsd;
+  }
+
+  const sukukMyrc = rawPools["sukuk-myrc"];
+  if (sukukMyrc && sukukMyrc.reserveA > 0 && sukukMyrc.reserveB > 0) {
+    liveTokenPricesUsd.SUKUK = (sukukMyrc.reserveB / sukukMyrc.reserveA) * myrcUsd;
+  }
+
+  const xaumMyrc = rawPools["xaum-myrc"];
+  if (xaumMyrc && xaumMyrc.reserveA > 0 && xaumMyrc.reserveB > 0) {
+    liveTokenPricesUsd.XAUm = (xaumMyrc.reserveB / xaumMyrc.reserveA) * myrcUsd;
+  }
+
+  // Compute pool TVL & accrued fees using live derived prices
+  for (const p of LIQUIDITY_POOLS) {
+    const raw = rawPools[p.id];
+    if (!raw) continue;
+    const priceA = getLiveTokenPriceUsd(p.tokenA);
+    const priceB = getLiveTokenPriceUsd(p.tokenB);
+    const tvlUsd = raw.reserveA * priceA + raw.reserveB * priceB;
+    const accruedFeesUsd = raw.feesA * priceA + raw.feesB * priceB;
+    const spotRate = raw.reserveA > 0 ? raw.reserveB / raw.reserveA : 0;
+
+    pools[p.id] = {
+      reserveA: raw.reserveA,
+      reserveB: raw.reserveB,
+      totalShares: raw.totalShares,
+      spotRate,
+      tvlUsd,
+      isStableFX: raw.isStableFX,
+      ampA: raw.ampA,
+      accruedFeesUsd,
+    };
+    totalLiveTvlUsd += tvlUsd;
+    totalAccruedFeesUsd += accruedFeesUsd;
+  }
+
+  // Phase 2: read vaults and treasury/prize using live derived USD prices
+  await Promise.all([
     ...VAULT_ASSETS.map(async ({ id, asset }) => {
       const addr = ONCHAIN_ADDRESSES.vaults[id];
       if (!addr) return;
@@ -625,7 +691,7 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
         const dec = TEIZA_TOKENS[asset].decimals;
         const totalAssets = Number(formatUnits(rawAssets, dec));
         const totalPrizeTickets = Number(formatUnits(rawTickets, dec));
-        const tvlUsd = totalAssets * TEIZA_TOKENS[asset].priceUsd;
+        const tvlUsd = totalAssets * getLiveTokenPriceUsd(asset);
         vaults[id] = { totalAssets, tvlUsd, totalPrizeTickets };
       } catch {
         // ignore single vault read failure
@@ -646,7 +712,7 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
               publicClient.readContract({ address: tp, abi: TREASURY_ABI, functionName: "weeklyPrizeBalance", args: [tAddr] }),
             ]);
             const dec = TEIZA_TOKENS[sym].decimals;
-            const px = TEIZA_TOKENS[sym].priceUsd;
+            const px = getLiveTokenPriceUsd(sym);
             treasuryRevenueUsd += Number(formatUnits(rev, dec)) * px;
             weeklyPrizeFundedUsd += Number(formatUnits(prize, dec)) * px;
           })
@@ -756,9 +822,9 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
           if (totalShares > 0n) {
             const tvlUsd =
               Number(formatUnits(reserves[0], TEIZA_TOKENS[p.tokenA].decimals)) *
-                TEIZA_TOKENS[p.tokenA].priceUsd +
+                getLiveTokenPriceUsd(p.tokenA) +
               Number(formatUnits(reserves[1], TEIZA_TOKENS[p.tokenB].decimals)) *
-                TEIZA_TOKENS[p.tokenB].priceUsd;
+                getLiveTokenPriceUsd(p.tokenB);
             lpPositionsUsd[p.id] = (Number(rawShares) / Number(totalShares)) * tvlUsd;
           }
         }
@@ -1132,6 +1198,13 @@ const LAUNCHPAD_ABI = [
         ],
       },
     ],
+  },
+  {
+    type: "function",
+    name: "launchCount",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
   },
   {
     type: "function",
@@ -1601,11 +1674,11 @@ export function resolveQuoteMeta(quoteAddr: Address | string): {
       return {
         symbol: sym,
         decimals: TEIZA_TOKENS[sym].decimals,
-        priceUsd: TEIZA_TOKENS[sym].priceUsd,
+        priceUsd: getLiveTokenPriceUsd(sym),
       };
     }
   }
-  return { symbol: "MYRC", decimals: 18, priceUsd: TEIZA_TOKENS.MYRC.priceUsd };
+  return { symbol: "MYRC", decimals: 18, priceUsd: getLiveTokenPriceUsd("MYRC") };
 }
 
 export async function fetchSupportedQuoteAssets(): Promise<QuoteAssetConfig[]> {
@@ -1813,14 +1886,36 @@ export async function fetchSingleLaunch(tokenAddr: string): Promise<LiveLaunchIt
 export async function fetchLiveLaunches(): Promise<LiveLaunchItem[]> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
   if (!lp) return [];
+  const PAGE_SIZE = 50n;
+  const MAX_PAGES = 10;
   try {
-    const raw = await publicClient.readContract({
-      address: lp,
-      abi: LAUNCHPAD_ABI,
-      functionName: "getLaunches",
-      args: [0n, 50n],
-    });
-    return Promise.all(raw.map((r) => hydrateLaunchStruct(lp, r)));
+    let total = 0n;
+    try {
+      total = await publicClient.readContract({
+        address: lp,
+        abi: LAUNCHPAD_ABI,
+        functionName: "launchCount",
+      });
+    } catch {
+      total = PAGE_SIZE;
+    }
+    if (total === 0n) return [];
+
+    const allRaw: Parameters<typeof hydrateLaunchStruct>[1][] = [];
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const offset = BigInt(page) * PAGE_SIZE;
+      if (offset >= total) break;
+      const chunk = await publicClient.readContract({
+        address: lp,
+        abi: LAUNCHPAD_ABI,
+        functionName: "getLaunches",
+        args: [offset, PAGE_SIZE],
+      });
+      if (!chunk || chunk.length === 0) break;
+      allRaw.push(...chunk);
+      if (BigInt(chunk.length) < PAGE_SIZE) break;
+    }
+    return Promise.all(allRaw.map((r) => hydrateLaunchStruct(lp, r)));
   } catch {
     return [];
   }

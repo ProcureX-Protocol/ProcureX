@@ -5,7 +5,6 @@ import { Check, Copy, Flame, Link2 } from "lucide-react";
 import { isAddress } from "viem";
 import { fmtCompactUsd, shortAddr } from "@/lib/format";
 import {
-  computeUserMultiplier,
   computeUserTier,
   todayIsoDate,
   type ProcureXUserState,
@@ -58,7 +57,6 @@ export function PointsTab({
       .catch(() => {});
   }, []);
 
-  const multiplier = computeUserMultiplier(userState, onTeizaChain);
   const tier = computeUserTier(userState.points);
   const todayDayNum = Math.floor(Date.now() / 86_400_000);
   const checkedInToday =
@@ -192,8 +190,8 @@ export function PointsTab({
                 <span className="rounded-full bg-inset px-3 py-1 text-xs font-medium text-fg tabular-nums">
                   {userRank ? `Rank #${userRank}` : "Unranked"}
                 </span>
-                <span className="rounded-full bg-inset px-3 py-1 text-xs font-medium text-fg tabular-nums">
-                  {multiplier.toFixed(2)}× Activity Score
+                <span className="rounded-full bg-inset px-3 py-1 text-xs font-medium text-fg">
+                  {onTeizaChain ? "TEIZA NEXA Verified" : "Switch to NEXA"}
                 </span>
               </div>
             </div>

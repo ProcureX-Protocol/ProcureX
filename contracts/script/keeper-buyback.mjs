@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ProcureX Automated Revenue Split & TWAP Buyback Keeper
+ * ProcureX Automated Revenue Split & TWAP Buyback Keeper (V2.8 Multi-Quote)
  * ---------------------------------------------------------------------------
  * Runs via cron or GitHub Actions (e.g., hourly: `0 * * * *`).
  * Uses Foundry's `cast` CLI so no extra npm packages are required.
@@ -11,12 +11,14 @@
  *   TREASURY_PRIZE  ProcureXTreasuryAndPrize address
  *   BUYBACK         ProcureXBuyback address
  *   ROUTER          ProcureXRouter address
- *   MYRC            MYRC token address
+ *   MYRC            MYRC token address (canonical buybackAsset)
  *   TEIZA           TEIZA token address
  *
  * Optional:
- *   SLIPPAGE_BPS    Default 300 (3.00%)
- *   DRY_RUN         Set "1" to log actions without broadcasting
+ *   LAUNCHPAD           ProcureXLaunchpad V2.8 address (auto-discovers all quote tokens)
+ *   EXTRA_QUOTE_TOKENS  Comma-separated additional quote token addresses to distribute
+ *   SLIPPAGE_BPS        Default 300 (3.00%)
+ *   DRY_RUN             Set "1" to log actions without broadcasting
  */
 
 import { execFileSync } from "node:child_process";
@@ -29,6 +31,8 @@ const {
   ROUTER,
   MYRC,
   TEIZA,
+  LAUNCHPAD,
+  EXTRA_QUOTE_TOKENS = "",
   SLIPPAGE_BPS = "300",
   DRY_RUN = "0",
 } = process.env;
@@ -73,25 +77,64 @@ function parseUint(raw) {
   return BigInt(firstToken);
 }
 
+function collectQuoteTokens() {
+  const seen = new Set();
+  const list = [];
+  const push = (addr) => {
+    const trimmed = String(addr || "").trim();
+    if (!/^0x[a-fA-F0-9]{40}$/.test(trimmed)) return;
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) return;
+    seen.add(key);
+    list.push(trimmed);
+  };
+
+  push(MYRC);
+
+  if (LAUNCHPAD && /^0x[a-fA-F0-9]{40}$/.test(LAUNCHPAD.trim())) {
+    const lpAddr = LAUNCHPAD.trim();
+    for (let i = 0; i < 64; i++) {
+      try {
+        const quoteAddr = castCall(lpAddr, "supportedQuotes(uint256)(address)", String(i));
+        if (!/^0x[a-fA-F0-9]{40}$/.test(quoteAddr)) break;
+        push(quoteAddr);
+      } catch {
+        break;
+      }
+    }
+  }
+
+  for (const extra of EXTRA_QUOTE_TOKENS.split(",")) {
+    push(extra);
+  }
+
+  return list;
+}
+
 async function main() {
   const now = BigInt(Math.floor(Date.now() / 1000));
   const deadline = now + 15n * 60n;
 
-  // Step 1: Distribute pending MYRC fees inside ProcureXTreasuryAndPrize (50/30/20)
-  const tpBal = parseUint(castCall(MYRC, "balanceOf(address)(uint256)", TREASURY_PRIZE));
-  const prizeReserved = parseUint(
-    castCall(TREASURY_PRIZE, "weeklyPrizeBalance(address)(uint256)", MYRC)
-  );
-  const pendingDistribute = tpBal > prizeReserved ? tpBal - prizeReserved : 0n;
+  // Step 1: Distribute pending fees for MYRC (50/30/20) and every non-MYRC quote token (70/30/0)
+  const quoteTokens = collectQuoteTokens();
+  for (const tokenAddr of quoteTokens) {
+    const isMyrc = tokenAddr.toLowerCase() === MYRC.toLowerCase();
+    const tpBal = parseUint(castCall(tokenAddr, "balanceOf(address)(uint256)", TREASURY_PRIZE));
+    const prizeReserved = parseUint(
+      castCall(TREASURY_PRIZE, "weeklyPrizeBalance(address)(uint256)", tokenAddr)
+    );
+    const pendingDistribute = tpBal > prizeReserved ? tpBal - prizeReserved : 0n;
 
-  if (pendingDistribute > 0n) {
-    console.log(`Distributing ${pendingDistribute.toString()} wei MYRC (50/30/20)...`);
-    castSend(TREASURY_PRIZE, "distribute(address)", MYRC);
-  } else {
-    console.log("No pending MYRC to distribute.");
+    if (pendingDistribute > 0n) {
+      const splitLabel = isMyrc ? "50/30/20 MYRC" : "70/30/0 non-MYRC";
+      console.log(`Distributing ${pendingDistribute.toString()} wei of ${tokenAddr} (${splitLabel})...`);
+      castSend(TREASURY_PRIZE, "distribute(address)", tokenAddr);
+    } else {
+      console.log(`No pending fees to distribute for ${tokenAddr}.`);
+    }
   }
 
-  // Step 2: Execute TWAP Buyback & Burn if cooldown elapsed & vault funded
+  // Step 2: Execute TWAP Buyback & Burn if cooldown elapsed & MYRC vault funded
   const bbBal = parseUint(castCall(MYRC, "balanceOf(address)(uint256)", BUYBACK));
   const maxPer = parseUint(castCall(BUYBACK, "maxMyrcPerBuyback()(uint256)"));
   const lastAt = parseUint(castCall(BUYBACK, "lastBuybackAt()(uint256)"));

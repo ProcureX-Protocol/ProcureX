@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProcureXApp } from "@/components/ProcureXApp";
+import { safeExternalUrl } from "@/lib/format";
 import { fetchSingleLaunch } from "@/lib/onchain";
 
 export async function generateMetadata({
@@ -12,10 +13,12 @@ export async function generateMetadata({
   try {
     const item = await fetchSingleLaunch(address);
     if (item) {
+      const qSym = item.quoteSymbol || "MYRC";
       const title = `${item.name} ($${item.symbol}) · ProcureX`;
       const description =
         item.meta.description ||
-        `Trade ${item.symbol} / MYRC on ProcureX with 70% MYRC creator fees and 0.00% graduation drop on TEIZA NEXA.`;
+        `Trade ${item.symbol} / ${qSym} on ProcureX with 70% ${qSym} creator fees and 0.00% graduation drop on TEIZA NEXA.`;
+      const safeImage = safeExternalUrl(item.meta.image);
       return {
         title,
         description,
@@ -23,11 +26,13 @@ export async function generateMetadata({
           title,
           description,
           type: "website",
+          ...(safeImage ? { images: [safeImage] } : {}),
         },
         twitter: {
-          card: "summary",
+          card: safeImage ? "summary_large_image" : "summary",
           title,
           description,
+          ...(safeImage ? { images: [safeImage] } : {}),
         },
       };
     }

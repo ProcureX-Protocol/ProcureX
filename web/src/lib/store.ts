@@ -107,16 +107,6 @@ export function saveUserState(address: string | null, state: ProcureXUserState):
   }
 }
 
-export function computeUserMultiplier(state: ProcureXUserState, onTeizaChain: boolean): number {
-  let mult = 1.0;
-  if (onTeizaChain) mult += 0.5;
-  if (state.swapsCount > 0) mult += 0.25;
-  if (Object.keys(state.lpPositions).length > 0) mult += 0.75;
-  if (Object.keys(state.vaultPositions).length > 0) mult += 0.5;
-  if (state.streakDays >= 3) mult += 0.5;
-  return Number(Math.min(3.5, mult).toFixed(2));
-}
-
 export function computeUserTier(points: number): "Genesis" | "Vanguard" | "Sovereign" {
   if (points >= 250_000) return "Sovereign";
   if (points >= 80_000) return "Vanguard";
