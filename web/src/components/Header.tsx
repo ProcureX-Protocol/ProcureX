@@ -108,9 +108,9 @@ export function Header({
   const loopItems = tickerItems.length > 0 ? [...tickerItems, ...tickerItems] : [];
 
   return (
-    <header className="sticky top-0 z-30">
-      {/* Tier 1: Primary Top Navigation Bar */}
-      <div className="bg-canvas/90 backdrop-blur-md">
+    <>
+      {/* Tier 1: Sticky Primary Top Navigation Bar */}
+      <header className="sticky top-0 z-30 bg-canvas/90 backdrop-blur-md">
         <div className="flex h-14 w-full items-center justify-between gap-3 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-4 md:gap-6">
             <button
@@ -209,9 +209,9 @@ export function Header({
             </button>
           </div>
         </div>
-      </div>
+      </header>
 
-      {/* Tier 2: Live Market Ticker Strip */}
+      {/* Tier 2: Live Market Ticker Strip (scrolls with page) */}
       {loopItems.length > 0 && (
         <div className="overflow-hidden border-y border-[var(--track)] bg-surface/95 backdrop-blur-sm">
           <div className="animate-marquee flex h-8 items-center">
@@ -286,6 +286,6 @@ export function Header({
           </a>
         </div>
       </div>
-    </header>
+    </>
   );
 }
