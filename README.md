@@ -1,6 +1,6 @@
 # ProcureX
 
-Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Shariah aligned 1:1 No Loss Prize Vaults, Pioneer Season 1 points, automated buyback and burn, and V2.6 / V3 fair launch token launchpad on **TEIZA NEXA Devnet** (`Chain ID 36854461`).
+Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Shariah aligned 1:1 TWAB No Loss Prize Vaults, anti-Sybil Pioneer V2 points, automated buyback and burn, and V2.9 multi-quote / V3 fair launch token launchpad on **TEIZA NEXA Devnet** (`Chain ID 36854461`).
 
 ## Key Features
 
@@ -13,8 +13,9 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
   - `0.00%` price drop on graduation (excess uncirculated tokens burned to `0xdead`, initial LP permanently locked at `0xdead`).
   - Anti-snipe linear fee decay (`5%` to `1%` over 60s) and `5%` cumulative opening max wallet cap.
   - Two-way 2-hop and 3-hop Auto Zap (`buyWithToken` and `sellToToken`) with `minQuoteFromZap` MEV guard and permissionless post-graduation community LP.
-- **50 / 30 / 20 Protocol Flywheel**: Protocol fees route via `ProcureXTreasuryAndPrize` (`buybackAsset` gated) to Treasury (`50%` MYRC / `70%` non-MYRC), Weekly No Loss Prize Pool (`30%` per-token epochs), and TWAP `TEIZA` Buyback & Burn (`20%` MYRC only).
-- **1:1 Principal Protected Prize Vaults**: `MYRC`, `SUKUK`, and `XAUm` vaults with withdrawals always enabled even if deposits pause.
+- **50 / 30 / 20 Protocol Flywheel & Commit-Reveal Draws**: Protocol fees route via `ProcureXTreasuryAndPrize` V2.9 (`buybackAsset` gated) to Treasury (`50%` MYRC / `70%` non-MYRC), Weekly No Loss Prize Pool (`30%` per-token epochs with on-chain eligibility & commit-reveal verifiable seeds), and TWAP `TEIZA` Buyback & Burn (`20%` MYRC only).
+- **1:1 TWAB Prize Vaults (V2)**: `MYRC`, `SUKUK`, and `XAUm` vaults with cumulative ticket-seconds accumulator, 24h anti-snipe minimum hold window (`isDrawEligible`), and unstoppable withdrawals even if deposits pause.
+- **Pioneer V2 (Anti-Sybil Points)**: Volume-gated points with multi-recorder hooks (Router + Vaults) and real-activity-gated referrals (`requireRealActivityForReferral = true`).
 - **AI & Agent Ready**: Dynamic `/llms.txt`, `/llms-full.txt`, and built-in non-custodial Streamable HTTP MCP server at `/api/mcp`.
 
 ## Network & Live Devnet Contracts
@@ -36,11 +37,11 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
 | `WTTT` | `0xa4C297d79Cd86b538AfC55Cf1AF0cca3C4DE550F` |
 | `ComplianceRegistry` | `0xa2aF56b83e5dBd49A9a4B67AB9d9079E842D06f5` |
 | `ProcureXFaucet` | `0xD381b98d61A726bBFdED3d45d6a211102F81B304` |
-| `ProcureXPioneer` | `0x88D2e25222C594A3296aD45fA75e77807Bb918D0` |
+| `ProcureXPioneer` V2 | `0x659Cc65b9B15Cf06571aeF10b2E9E1449ABD879C` |
 | `ProcureXRouter` | `0xD496f6FF5244c48940CFb32DAde0B57E657f6f3c` |
-| `ProcureXTreasuryAndPrize` V2.8 | `0xE1E7d510E93Eb6692793319EE662aF54c9942ed9` |
-| `ProcureXPoolFactory` V2.8 | `0xCD0a9E91e086E4Be6F9bb344B78C5b0851468Ea3` |
-| `ProcureXLaunchpad` V2.8 | `0x0f3f02e880068be1A8db888ddAc57b0d57b32412` |
+| `ProcureXTreasuryAndPrize` V2.9 | `0xE4dac5B4a39dB0C1CbeA4750b3734903aa6068e6` |
+| `ProcureXPoolFactory` V2.9 | `0x340f63E987AEd10cef9D74127f4f1cd7243fc2c4` |
+| `ProcureXLaunchpad` V2.9 | `0x7891F8592BAfA17f2480b55EbF0f610a56f35a2c` |
 | `ProcureXBuyback` | `0x5375061A77cF15931aDF6Ec3078138cE61D42E19` |
 | Pool `myrc-usdc` | `0x581f447920D7e8E34e3F7CC5C84FAC913C314fEF` |
 | Pool `myrc-usdt` | `0xB47bDC8a47c8EC55477468d995759aD3f2a69400` |
@@ -48,9 +49,9 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
 | Pool `teiza-usdc` | `0x856F18b8A564e5F14D342817A3A7DFccce94BC49` |
 | Pool `sukuk-myrc` | `0xD384c10851878A9695dE59D339127cB4B562949f` |
 | Pool `xaum-myrc` | `0xF266fDd109738cAC5aB98dD732D19c1bC680c910` |
-| Vault `myrc-sovereign-vault` | `0x0b513bAd5b96a3575Ac8ce402afeE386b6f6Ce62` |
-| Vault `tokenized-sukuk-vault` | `0x8474143D9cA628C16DEF7CBFaD6146764e808E2b` |
-| Vault `xaum-gold-vault` | `0x115bF83935d66beb83F5B880bDF420BBdB07bc27` |
+| Vault `myrc-sovereign-vault` V2 | `0x5e295024deF7cf3439a5859c794f4258869Eab7a` |
+| Vault `tokenized-sukuk-vault` V2 | `0x35f3579CFE956f5d0abe9Be7373846333c6edF82` |
+| Vault `xaum-gold-vault` V2 | `0x1bC37dbEC8A1a00a0B117fa1A4aB44F8366e9E0f` |
 
 Source of truth: [`contracts/deployments/teiza-devnet.json`](contracts/deployments/teiza-devnet.json).
 

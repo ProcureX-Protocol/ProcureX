@@ -181,6 +181,8 @@ export function ProcureXApp({
           amountAsset: vb.amountAsset,
           usdValue: vb.amountAsset * TEIZA_TOKENS[assetSym].priceUsd,
           prizeTickets: Math.round(vb.prizeTickets),
+          isDrawEligible: vb.isDrawEligible,
+          depositedAt: vb.depositedAt,
           updatedAt: new Date().toISOString(),
         };
       }
@@ -562,8 +564,7 @@ export function ProcureXApp({
         setTxPending(true);
         const provider = await ensureReadyProvider();
         if (!provider || !address) return;
-        const usdValue = assetAmount * TEIZA_TOKENS[vault.asset].priceUsd;
-        const tickets = Math.max(1, Math.round((usdValue / 10) * vault.prizeMultiplier));
+        const tickets = Math.round(assetAmount * vault.prizeMultiplier);
         pushToast(`Depositing ${vault.asset} into ${vault.name}…`, "mono");
         const hash = await executeOnChainVaultDeposit(provider, address, vault.id, vault.asset, assetAmount);
         await Promise.all([

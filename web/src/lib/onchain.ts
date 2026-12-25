@@ -416,6 +416,34 @@ const VAULT_ABI = [
   },
   {
     type: "function",
+    name: "minHoldSeconds",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint64" }],
+  },
+  {
+    type: "function",
+    name: "depositedAt",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ name: "", type: "uint64" }],
+  },
+  {
+    type: "function",
+    name: "isDrawEligible",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
+    name: "currentTicketSeconds",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "balanceOf",
     stateMutability: "view",
     inputs: [{ name: "account", type: "address" }],
@@ -486,7 +514,17 @@ export interface OnChainSnapshot {
   balances: Partial<Record<TokenSymbol, number>>;
   lpShares: Record<string, bigint>;
   lpPositionsUsd: Record<string, number>;
-  vaultBalances: Record<string, { shares: bigint; amountAsset: number; prizeTickets: number }>;
+  vaultBalances: Record<
+    string,
+    {
+      shares: bigint;
+      amountAsset: number;
+      prizeTickets: number;
+      isDrawEligible?: boolean;
+      depositedAt?: number;
+      ticketSeconds?: number;
+    }
+  >;
   pioneer: {
     streakDays: number;
     lastCheckInDay: number;
@@ -516,7 +554,10 @@ export interface LivePoolMetric {
 
 export interface LiveProtocolMetrics {
   pools: Record<string, LivePoolMetric>;
-  vaults: Record<string, { totalAssets: number; tvlUsd: number; totalPrizeTickets: number }>;
+  vaults: Record<
+    string,
+    { totalAssets: number; tvlUsd: number; totalPrizeTickets: number; minHoldSeconds?: number }
+  >;
   totalLiveTvlUsd: number;
   totalAccruedFeesUsd: number;
   treasuryRevenueUsd: number;
@@ -580,7 +621,10 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
       ampA: number;
     }
   > = {};
-  const vaults: Record<string, { totalAssets: number; tvlUsd: number; totalPrizeTickets: number }> = {};
+  const vaults: Record<
+    string,
+    { totalAssets: number; tvlUsd: number; totalPrizeTickets: number; minHoldSeconds?: number }
+  > = {};
   let totalLiveTvlUsd = 0;
   let totalAccruedFeesUsd = 0;
   let treasuryRevenueUsd = 0;
@@ -676,7 +720,7 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
       const addr = ONCHAIN_ADDRESSES.vaults[id];
       if (!addr) return;
       try {
-        const [rawAssets, rawTickets] = await Promise.all([
+        const [rawAssets, rawTickets, rawHold] = await Promise.all([
           publicClient.readContract({
             address: addr,
             abi: VAULT_ABI,
@@ -687,12 +731,19 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
             abi: VAULT_ABI,
             functionName: "totalPrizeTickets",
           }),
+          publicClient
+            .readContract({
+              address: addr,
+              abi: VAULT_ABI,
+              functionName: "minHoldSeconds",
+            })
+            .catch(() => 86_400n),
         ]);
         const dec = TEIZA_TOKENS[asset].decimals;
         const totalAssets = Number(formatUnits(rawAssets, dec));
         const totalPrizeTickets = Number(formatUnits(rawTickets, dec));
         const tvlUsd = totalAssets * getLiveTokenPriceUsd(asset);
-        vaults[id] = { totalAssets, tvlUsd, totalPrizeTickets };
+        vaults[id] = { totalAssets, tvlUsd, totalPrizeTickets, minHoldSeconds: Number(rawHold) };
       } catch {
         // ignore single vault read failure
       }
@@ -774,7 +825,17 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
   const balances: Partial<Record<TokenSymbol, number>> = {};
   const lpShares: Record<string, bigint> = {};
   const lpPositionsUsd: Record<string, number> = {};
-  const vaultBalances: Record<string, { shares: bigint; amountAsset: number; prizeTickets: number }> = {};
+  const vaultBalances: Record<
+    string,
+    {
+      shares: bigint;
+      amountAsset: number;
+      prizeTickets: number;
+      isDrawEligible?: boolean;
+      depositedAt?: number;
+      ticketSeconds?: number;
+    }
+  > = {};
   let pioneer: OnChainSnapshot["pioneer"] = null;
 
   const tokenEntries = (Object.entries(ONCHAIN_ADDRESSES.tokens) as Array<[TokenSymbol, Address | null]>).filter(
@@ -842,15 +903,27 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
               ? "XAUm"
               : "MYRC";
         const decimals = TEIZA_TOKENS[assetSymbol].decimals;
-        const [rawShares, rawTickets] = await Promise.all([
+        const [rawShares, rawTickets, rawEligible, rawDepAt, rawTicketSec] = await Promise.all([
           publicClient.readContract({ address: addr, abi: VAULT_ABI, functionName: "balanceOf", args: [owner] }),
           publicClient.readContract({ address: addr, abi: VAULT_ABI, functionName: "prizeTicketsOf", args: [owner] }),
+          publicClient
+            .readContract({ address: addr, abi: VAULT_ABI, functionName: "isDrawEligible", args: [owner] })
+            .catch(() => false),
+          publicClient
+            .readContract({ address: addr, abi: VAULT_ABI, functionName: "depositedAt", args: [owner] })
+            .catch(() => 0n),
+          publicClient
+            .readContract({ address: addr, abi: VAULT_ABI, functionName: "currentTicketSeconds", args: [owner] })
+            .catch(() => 0n),
         ]);
         if (rawShares > 0n) {
           vaultBalances[vaultId] = {
             shares: rawShares,
             amountAsset: Number(formatUnits(rawShares, decimals)),
             prizeTickets: Number(formatUnits(rawTickets, decimals)),
+            isDrawEligible: Boolean(rawEligible),
+            depositedAt: Number(rawDepAt),
+            ticketSeconds: Number(formatUnits(rawTicketSec, decimals)),
           };
         }
       } catch {

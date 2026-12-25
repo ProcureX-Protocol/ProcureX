@@ -19,14 +19,14 @@ export function getDeployedContractsList(): DeployedContractEntry[] {
     if (addr) list.push({ group, label, note, address: addr });
   };
 
-  push("Core", "ProcureXLaunchpad V2.8", "Multi-quote bonding curve, V3 instant pool, stock/RWA SSDID pairing, 2-hop/3-hop Zap", ONCHAIN_ADDRESSES.launchpad);
+  push("Core", "ProcureXLaunchpad V2.9", "Multi-quote bonding curve, V3 instant pool, stock/RWA SSDID pairing, 2-hop/3-hop Zap", ONCHAIN_ADDRESSES.launchpad);
   push("Core", "ProcureXRouter", "Multi-hop FX and RWA swap router", ONCHAIN_ADDRESSES.router);
-  push("Core", "ProcureXTreasuryAndPrize", "50/30/20 MYRC splitter with buybackAsset gate (non-MYRC routes 70/30)", ONCHAIN_ADDRESSES.treasuryPrize);
+  push("Core", "ProcureXTreasuryAndPrize V2.9", "50/30/20 MYRC splitter with buybackAsset gate, vault eligibility & commit-reveal draw", ONCHAIN_ADDRESSES.treasuryPrize);
   push("Core", "ProcureXBuyback", "TWAP buyback and burn to 0xdead", ONCHAIN_ADDRESSES.buyback);
   push("Core", "ProcureXPoolFactory", "Deploys LaunchToken ERC-20s and graduated constant product pools", ONCHAIN_ADDRESSES.poolFactory);
   push("Core", "ComplianceRegistry", "ERC-3643 / SSDID identity registry", ONCHAIN_ADDRESSES.registry);
   push("Core", "ProcureXFaucet", "Devnet test token pack faucet", ONCHAIN_ADDRESSES.faucet);
-  push("Core", "ProcureXPioneer", "Season 1 check-in and points", ONCHAIN_ADDRESSES.pioneer);
+  push("Core", "ProcureXPioneer V2", "Volume-gated points, daily streaks & anti-Sybil real-activity referrals", ONCHAIN_ADDRESSES.pioneer);
   push("Core", "WTTT", "Wrapped native TTT", ONCHAIN_ADDRESSES.wttt);
 
   for (const t of TOKEN_LIST) {
@@ -181,7 +181,12 @@ export function buildLlmsFullTxt(origin: string): string {
     "- GraduatedPool: removeLiquidity(uint256 shareAmount, uint256 minToken, uint256 minMyrc, address recipient, uint256 deadline)",
     "- Vault: deposit(uint256 amount, uint256 minShares, uint256 deadline)",
     "- Vault: withdraw(uint256 shares, uint256 deadline)",
+    "- Vault: isDrawEligible(address user) returns (bool)",
+    "- Vault: currentTicketSeconds(address user) returns (uint256)",
     "- TreasuryAndPrize: distribute(address token)",
+    "- TreasuryAndPrize: commitDrawSeed(address token, bytes32 secretHash)",
+    "- TreasuryAndPrize: drawWeeklyWinnerWithReveal(address token, address winner, bytes32 secret)",
+    "- Pioneer: recordActivity(address user, uint256 amount, address token)",
     "- Buyback: executeBuyback(uint256 myrcAmount, uint256 minTokensOut, uint256 deadline)",
     "",
     "## MCP Client Configuration",

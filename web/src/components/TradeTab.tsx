@@ -393,9 +393,9 @@ export function TradeTab({
                 <span className="font-medium text-fg tabular-nums">{gasLabel}</span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-fgMuted">Pioneer points (capped 500/day)</span>
+                <span className="text-fgMuted">Pioneer points (25/hop · cap 500/day)</span>
                 <span className="font-semibold text-accentText tabular-nums">
-                  up to +{quote.pointsEarned.toLocaleString()} PTS
+                  +{quote.pointsEarned.toLocaleString()} PTS
                 </span>
               </div>
               {quote.complianceRequired && (

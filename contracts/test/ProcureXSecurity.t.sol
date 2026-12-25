@@ -482,4 +482,267 @@ contract ProcureXSecurityTest is TestBase {
         assertEq(vault.prizeTicketsOf(alice), 0, "Zero phantom tickets allowed");
         assertEq(vault.totalPrizeTickets(), 0, "Global tickets must be 0");
     }
+
+    // =========================================================================
+    // V2.9 Vault TWAB, Commit-Reveal Draw & Pioneer V2 Anti-Sybil Tests
+    // =========================================================================
+
+    function testV29_VaultTwabAccumulator_AndMinHoldEligibility() public {
+        myrc.mint(alice, 1_000 ether);
+        vm.startPrank(alice);
+        myrc.approve(address(vault), type(uint256).max);
+        vault.deposit(1_000 ether, 1_000 ether, block.timestamp + 60);
+        vm.stopPrank();
+
+        // 2x tickets = 2,000 ether
+        assertEq(vault.prizeTicketsOf(alice), 2_000 ether, "Alice tickets should be 2,000 ether");
+        assertTrue(!vault.isDrawEligible(alice), "Not eligible before 24h minHoldSeconds");
+        assertEq(vault.eligibleTicketsOf(alice), 0, "Eligible tickets must be 0 during hold");
+
+        vm.warp(block.timestamp + 12 hours);
+        assertEq(
+            vault.currentTicketSeconds(alice),
+            2_000 ether * 12 hours,
+            "TWAB ticket-seconds mismatch at 12h"
+        );
+        assertTrue(!vault.isDrawEligible(alice), "Still ineligible at 12h");
+
+        vm.warp(block.timestamp + 12 hours);
+        assertTrue(vault.isDrawEligible(alice), "Eligible after 24h");
+        assertEq(vault.eligibleTicketsOf(alice), 2_000 ether, "Eligible tickets unlocked at 24h");
+        assertEq(
+            vault.currentTicketSeconds(alice),
+            vault.currentTotalTicketSeconds(),
+            "Single depositor matches total TWAB"
+        );
+    }
+
+    function testV29_VaultFlashDepositSnipe_BlockedByDrawEligibility() public {
+        treasuryPrize.setPrizeVault(address(myrc), address(vault));
+        myrc.mint(address(treasuryPrize), 1_000 ether);
+        treasuryPrize.distribute(address(myrc));
+
+        myrc.mint(attacker, 1_000_000 ether);
+        vm.startPrank(attacker);
+        myrc.approve(address(vault), type(uint256).max);
+        vault.deposit(1_000_000 ether, 1_000_000 ether, block.timestamp + 60);
+        vm.stopPrank();
+
+        // Warp past weekly draw readyAt, NOT past attacker's 24h hold
+        uint256 afterWeek = block.timestamp + 7 days;
+        vm.warp(afterWeek);
+        // Move attacker deposit to 10 minutes before draw
+        vm.startPrank(attacker);
+        vault.withdraw(1_000_000 ether, afterWeek + 60);
+        vault.deposit(1_000_000 ether, 1_000_000 ether, afterWeek + 60);
+        vm.stopPrank();
+
+        vm.expectRevert(bytes("WINNER_NOT_ELIGIBLE"));
+        treasuryPrize.drawWeeklyWinner(address(myrc), attacker, keccak256("snipe"));
+    }
+
+    function testV29_VaultFullWithdrawResetsHoldWindow() public {
+        myrc.mint(alice, 500 ether);
+        vm.startPrank(alice);
+        myrc.approve(address(vault), type(uint256).max);
+        vault.deposit(500 ether, 500 ether, block.timestamp + 60);
+        uint256 afterHold = block.timestamp + 25 hours;
+        vm.warp(afterHold);
+        assertTrue(vault.isDrawEligible(alice), "Should be eligible after 25h");
+
+        // Full exit resets depositedAt
+        vault.withdraw(500 ether, afterHold + 60);
+        assertEq(vault.depositedAt(alice), 0, "depositedAt must reset on full exit");
+        assertTrue(!vault.isDrawEligible(alice), "Cannot be eligible with 0 balance");
+
+        // Re-deposit restarts hold window
+        vault.deposit(500 ether, 500 ether, afterHold + 60);
+        vm.stopPrank();
+        assertTrue(!vault.isDrawEligible(alice), "Hold window must restart on re-deposit");
+    }
+
+    function testV29_VaultPausedWithdraw_StillWorksAndSyncsTwab() public {
+        myrc.mint(alice, 500 ether);
+        vm.startPrank(alice);
+        myrc.approve(address(vault), type(uint256).max);
+        vault.deposit(500 ether, 500 ether, block.timestamp + 60);
+        vm.stopPrank();
+
+        uint256 later = block.timestamp + 6 hours;
+        vm.warp(later);
+        vault.setPaused(true);
+
+        vm.prank(alice);
+        vault.withdraw(500 ether, later + 60);
+
+        assertEq(myrc.balanceOf(alice), 500 ether, "Principal returned while paused");
+        assertEq(
+            vault.cumulativeTicketSeconds(alice),
+            1_000 ether * 6 hours,
+            "TWAB synced on paused withdraw"
+        );
+    }
+
+    function testV29_TreasuryCommitReveal_VerifiableDrawSucceeds() public {
+        treasuryPrize.setPrizeVault(address(myrc), address(vault));
+        myrc.mint(address(treasuryPrize), 1_000 ether);
+        treasuryPrize.distribute(address(myrc));
+
+        myrc.mint(alice, 500 ether);
+        vm.startPrank(alice);
+        myrc.approve(address(vault), type(uint256).max);
+        vault.deposit(500 ether, 500 ether, block.timestamp + 60);
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 7 days);
+        bytes32 secret = keccak256("procurex-week-1-secret");
+        bytes32 commitHash = keccak256(abi.encodePacked(secret));
+
+        treasuryPrize.commitDrawSeed(address(myrc), commitHash);
+        vm.roll(block.number + 2);
+
+        uint256 expectedPrize = treasuryPrize.weeklyPrizeBalance(address(myrc));
+        uint256 balBefore = myrc.balanceOf(alice);
+        uint256 paid = treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), alice, secret);
+
+        assertEq(paid, expectedPrize, "Paid exact funded prize balance");
+        assertEq(myrc.balanceOf(alice) - balBefore, expectedPrize, "Alice received prize");
+        assertTrue(treasuryPrize.drawCommitByToken(address(myrc)) == bytes32(0), "Commit cleared");
+    }
+
+    function testV29_TreasuryCommitReveal_RejectsBadSecretSameBlockAndIneligibleWinner() public {
+        treasuryPrize.setPrizeVault(address(myrc), address(vault));
+        myrc.mint(address(treasuryPrize), 1_000 ether);
+        treasuryPrize.distribute(address(myrc));
+
+        vm.warp(block.timestamp + 7 days);
+        bytes32 secret = keccak256("valid-secret");
+        bytes32 commitHash = keccak256(abi.encodePacked(secret));
+        treasuryPrize.commitDrawSeed(address(myrc), commitHash);
+
+        // Same block reveal must revert
+        vm.expectRevert(bytes("REVEAL_TOO_EARLY"));
+        treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), alice, secret);
+
+        vm.roll(block.number + 2);
+
+        // Bad secret must revert
+        vm.expectRevert(bytes("BAD_SECRET"));
+        treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), alice, keccak256("wrong"));
+
+        // Ineligible winner (no deposit) must revert
+        vm.expectRevert(bytes("WINNER_NOT_ELIGIBLE"));
+        treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), bob, secret);
+    }
+
+    function testV29_PioneerVolumeGating_DustSwapEarnsZeroAndDoesNotActivateReferral() public {
+        pioneer.setRequireRealActivityForReferral(true);
+        pioneer.configurePointToken(address(myrc), 20 ether, 4 ether);
+
+        vm.prank(alice);
+        pioneer.bindReferral(bob);
+
+        // Dust swap of 1 MYRC (< 20 MYRC minimum)
+        myrc.mint(alice, 1 ether);
+        address[] memory path = new address[](2);
+        path[0] = address(myrc);
+        path[1] = address(usdc);
+
+        vm.startPrank(alice);
+        myrc.approve(address(router), 1 ether);
+        router.swapExactIn(path, 1 ether, 1, alice, block.timestamp + 60);
+        vm.stopPrank();
+
+        (, , , uint256 alicePts, , bool active) = pioneer.profiles(alice);
+        (, , uint64 bobRefs, uint256 bobPts, , ) = pioneer.profiles(bob);
+        assertEq(alicePts, 0, "Dust swap must earn 0 points");
+        assertTrue(!active, "Dust swap must NOT activate referral");
+        assertEq(bobRefs, 0, "Referrer count stays 0");
+        assertEq(bobPts, 0, "Referrer bonus stays 0");
+    }
+
+    function testV29_PioneerVolumeGating_RealSwapAwardsVolumePointsAndCapsAt500() public {
+        pioneer.setRequireRealActivityForReferral(true);
+        pioneer.configurePointToken(address(myrc), 20 ether, 4 ether);
+
+        vm.prank(alice);
+        pioneer.bindReferral(bob);
+
+        // 400 MYRC / 4 = 100 pts (activates referral!)
+        myrc.mint(alice, 3_000 ether);
+        address[] memory path = new address[](2);
+        path[0] = address(myrc);
+        path[1] = address(usdc);
+
+        vm.startPrank(alice);
+        myrc.approve(address(router), 3_000 ether);
+        router.swapExactIn(path, 400 ether, 1, alice, block.timestamp + 60);
+        vm.stopPrank();
+
+        (, , , uint256 alicePts, , bool active) = pioneer.profiles(alice);
+        (, , uint64 bobRefs, uint256 bobPts, , ) = pioneer.profiles(bob);
+        assertEq(alicePts, 100, "400 MYRC at 4 MYRC/pt = 100 pts");
+        assertTrue(active, "Real swap activates referral");
+        assertEq(bobRefs, 1, "Referrer count increments");
+        assertEq(bobPts, pioneer.REFERRAL_BONUS(), "Referrer bonus paid");
+
+        // Second large swap (2,400 MYRC = 600 raw pts) must cap daily total at 500
+        vm.prank(alice);
+        router.swapExactIn(path, 2_400 ether, 1, alice, block.timestamp + 60);
+        (, , , uint256 cappedPts, , ) = pioneer.profiles(alice);
+        assertEq(cappedPts, pioneer.MAX_DAILY_SWAP_POINTS(), "Capped at 500/day");
+    }
+
+    function testV29_PioneerAntiSybil_CheckInDoesNotActivateReferralWhenRealActivityRequired() public {
+        pioneer.setRequireRealActivityForReferral(true);
+
+        vm.prank(alice);
+        pioneer.bindReferral(bob);
+        vm.prank(alice);
+        pioneer.checkIn();
+
+        (, , , uint256 alicePts, , bool active) = pioneer.profiles(alice);
+        (, , uint64 bobRefs, uint256 bobPts, , ) = pioneer.profiles(bob);
+        assertEq(alicePts, pioneer.CHECKIN_POINTS(), "Check-in still rewards streak user");
+        assertTrue(!active, "Check-in must NOT activate referral when real activity required");
+        assertEq(bobRefs, 0, "Sybil check-in cannot increment referralsCount");
+        assertEq(bobPts, 0, "Sybil check-in cannot farm REFERRAL_BONUS");
+    }
+
+    function testV29_PioneerMultiRecorder_VaultDepositAndRouterAddLiquidityAwardPoints() public {
+        pioneer.setRequireRealActivityForReferral(true);
+        pioneer.configurePointToken(address(myrc), 20 ether, 4 ether);
+        pioneer.setAuthorizedRecorder(address(vault), true);
+        vault.setPioneer(address(pioneer));
+
+        // 1. Vault deposit (200 MYRC -> 50 pts)
+        myrc.mint(alice, 1_000 ether);
+        vm.startPrank(alice);
+        myrc.approve(address(vault), 200 ether);
+        vault.deposit(200 ether, 200 ether, block.timestamp + 60);
+        vm.stopPrank();
+
+        (, , , uint256 ptsAfterVault, , ) = pioneer.profiles(alice);
+        assertEq(ptsAfterVault, 50, "Vault deposit awards 200 / 4 = 50 pts");
+
+        // 2. Router addLiquidity on MYRC/USDC pool (400 MYRC -> +100 pts)
+        usdc.mint(alice, 100 * 1e6);
+        vm.startPrank(alice);
+        myrc.approve(address(router), 400 ether);
+        usdc.approve(address(router), 100 * 1e6);
+        (uint256 usedMyrc, , ) = router.addLiquidity(
+            address(myrc),
+            address(usdc),
+            400 ether,
+            100 * 1e6,
+            0,
+            0,
+            alice,
+            block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        (, , , uint256 ptsAfterLp, , ) = pioneer.profiles(alice);
+        assertEq(ptsAfterLp, 50 + (usedMyrc / 4 ether), "Router addLiquidity awards volume pts");
+    }
 }

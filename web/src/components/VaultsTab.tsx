@@ -178,6 +178,14 @@ export function VaultsTab({
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
+                  <span className="text-fgMuted">Anti-Snipe Hold</span>
+                  <span className="font-medium text-fg">
+                    {liveVault?.minHoldSeconds
+                      ? `${Math.round(liveVault.minHoldSeconds / 3600)}h Min Hold (TWAB)`
+                      : "24h Min Hold (TWAB)"}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between">
                   <span className="text-fgMuted">Structure</span>
                   <span className="font-medium text-fg">{vault.shariahStructure}</span>
                 </div>
@@ -187,6 +195,18 @@ export function VaultsTab({
                     {pos ? fmtUsd(pos.usdValue) : "$0.00"}
                   </span>
                 </div>
+                {pos && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-fgMuted">Draw Eligibility</span>
+                    <span
+                      className={`font-medium ${
+                        pos.isDrawEligible ? "text-successText" : "text-fgSecondary"
+                      }`}
+                    >
+                      {pos.isDrawEligible ? "Draw Eligible" : "Hold Window Active"}
+                    </span>
+                  </div>
+                )}
               </div>
 
               <button
@@ -239,11 +259,12 @@ export function VaultsTab({
             <div className="rounded-xl bg-inset p-3.5 text-xs text-fgSecondary">
               <div className="flex items-center gap-2 font-medium text-fg">
                 <ShieldCheck className="h-4 w-4 text-successText" />
-                <span>1:1 Principal Protected (ProcureXVault.sol)</span>
+                <span>1:1 Principal Protected + TWAB Anti-Snipe (ProcureXVault.sol)</span>
               </div>
               <p className="mt-1 leading-relaxed text-fgMuted">
                 100% of deposited {activeVault.asset} stays locked on-chain against minted shares.
-                You can withdraw your full principal anytime, even if new deposits are paused.
+                Deposits must remain held for 24h to qualify for weekly draws (blocking last-minute
+                whale sniping). Withdraw principal anytime, even if deposits pause.
               </p>
             </div>
 
@@ -305,9 +326,9 @@ export function VaultsTab({
                 </div>
                 <div className="text-right text-xs text-fgMuted tabular-nums">
                   <div>{fmtUsd(parsedUsd)}</div>
-                  {mode === "DEPOSIT" && parsedUsd > 0 && (
+                  {mode === "DEPOSIT" && parsedAssetAmt > 0 && (
                     <div className="font-medium text-accentText">
-                      +{Math.max(1, Math.round((parsedUsd / 10) * activeVault.prizeMultiplier)).toLocaleString()} tickets
+                      +{fmtNum(parsedAssetAmt * activeVault.prizeMultiplier, 2)} tickets
                     </div>
                   )}
                 </div>

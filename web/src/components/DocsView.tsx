@@ -36,7 +36,7 @@ const DOCS_TABS: DocsTabMeta[] = [
   { id: "launchpad", label: "Launchpad V2.8", shortDesc: "Multi-quote & stocks", icon: Rocket },
   { id: "flywheel", label: "FX, Vaults & Flywheel", shortDesc: "A=50, 50/30/20 & prizes", icon: Flame },
   { id: "contracts", label: "Contracts", shortDesc: "Live Devnet addresses", icon: Code2 },
-  { id: "security", label: "Security & Audit", shortDesc: "54/54 tests & EIP-170", icon: ShieldCheck },
+  { id: "security", label: "Security & Audit", shortDesc: "64/64 tests & EIP-170", icon: ShieldCheck },
   { id: "api-mcp", label: "API & MCP", shortDesc: "REST, llms.txt & agents", icon: Terminal },
 ];
 
@@ -112,17 +112,25 @@ const SOLIDITY_SIGNATURES = [
   "GraduatedPool.removeLiquidity(uint256 shareAmount, uint256 minToken, uint256 minQuote, address recipient, uint256 deadline)",
   "Vault.deposit(uint256 amount, uint256 minShares, uint256 deadline)",
   "Vault.withdraw(uint256 shares, uint256 deadline)",
+  "Vault.isDrawEligible(address user) -> bool",
+  "Vault.currentTicketSeconds(address user) -> uint256",
   "TreasuryAndPrize.distribute(address token)",
+  "TreasuryAndPrize.commitDrawSeed(address token, bytes32 secretHash)",
+  "TreasuryAndPrize.drawWeeklyWinnerWithReveal(address token, address winner, bytes32 secret)",
   "Buyback.executeBuyback(uint256 myrcAmount, uint256 minTokensOut, uint256 deadline)",
   "Pioneer.bindReferral(address referrer)",
   "Pioneer.checkIn()",
+  "Pioneer.recordActivity(address user, uint256 amount, address token)",
 ];
 
 const EIP170_SIZES = [
-  { contract: "ProcureXLaunchpad V2.8", bytes: "23,489 B", margin: "+1,087 B", limit: "24,576 B" },
-  { contract: "ProcureXPoolFactory V2.8", bytes: "13,509 B", margin: "+11,067 B", limit: "24,576 B" },
-  { contract: "ProcureXGraduatedPool V2.8", bytes: "8,315 B", margin: "+16,261 B", limit: "24,576 B" },
-  { contract: "ProcureXTreasuryAndPrize V2.8", bytes: "4,187 B", margin: "+20,389 B", limit: "24,576 B" },
+  { contract: "ProcureXLaunchpad V2.9", bytes: "23,489 B", margin: "+1,087 B", limit: "24,576 B" },
+  { contract: "ProcureXPoolFactory V2.9", bytes: "13,509 B", margin: "+11,067 B", limit: "24,576 B" },
+  { contract: "ProcureXGraduatedPool", bytes: "8,315 B", margin: "+16,261 B", limit: "24,576 B" },
+  { contract: "ProcureXRouter", bytes: "5,960 B", margin: "+18,616 B", limit: "24,576 B" },
+  { contract: "ProcureXTreasuryAndPrize V2.9", bytes: "5,588 B", margin: "+18,988 B", limit: "24,576 B" },
+  { contract: "ProcureXVault V2 (TWAB)", bytes: "5,485 B", margin: "+19,091 B", limit: "24,576 B" },
+  { contract: "ProcureXPioneer V2", bytes: "3,501 B", margin: "+21,075 B", limit: "24,576 B" },
 ];
 
 function isValidTab(value: string): value is DocsTabId {
@@ -377,7 +385,7 @@ export function DocsView() {
               <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
                   { label: "Launchpad Version", value: "V2.8", note: "Multi-quote & SSDID" },
-                  { label: "Foundry Suite", value: "54 / 54", note: "0 failures, 0 reverts" },
+                  { label: "Foundry Suite", value: "64 / 64", note: "0 failures, 0 reverts" },
                   { label: "Creator Fee Share", value: "70%", note: "Paid in paired quote asset" },
                   { label: "FX Amplification", value: "A = 50", note: "MYRC/USDC & MYRC/USDT" },
                 ].map((stat) => (
@@ -555,11 +563,13 @@ export function DocsView() {
                   </p>
                 </div>
                 <div className="rounded-2xl bg-surface p-6">
-                  <h2 className="text-base font-semibold text-fg">1:1 Principal-Protected Vaults</h2>
+                  <h2 className="text-base font-semibold text-fg">1:1 TWAB Prize Vaults (V2)</h2>
                   <p className="mt-2 text-xs leading-relaxed text-fgSecondary">
                     ProcureXVault holds 100% of deposited MYRC, SUKUK, or XAUm strictly 1:1 on-chain
-                    against minted vault shares and prize tickets. Principal stays withdrawable
-                    anytime, even if new deposits are paused.
+                    with a cumulative TWAB ticket-seconds accumulator and 24h minimum hold window
+                    enforced by isDrawEligible(). Weekly draws support commit-reveal verifiable
+                    seeds (commitDrawSeed + drawWeeklyWinnerWithReveal). Principal stays
+                    withdrawable anytime, even if deposits pause.
                   </p>
                 </div>
               </section>
@@ -625,10 +635,11 @@ export function DocsView() {
                     </p>
                   </div>
                   <div className="rounded-xl bg-inset p-4">
-                    <div className="font-semibold text-fg">ProcureXPioneer (On-Chain)</div>
+                    <div className="font-semibold text-fg">ProcureXPioneer V2 (Anti-Sybil)</div>
                     <p className="mt-1.5 leading-relaxed text-fgSecondary">
-                      Daily streak check-ins (+150 PTS), router-gated swap rewards (capped at 500
-                      PTS/day), and anti-Sybil referral bindings (+200 PTS upon first action).
+                      Daily streak check-ins (+150 PTS), volume-gated swap and vault deposit
+                      rewards (capped at 500 PTS/day), and anti-Sybil referrals (+200 PTS) unlocked
+                      only after real on-chain swap or vault activity rather than free check-ins.
                     </p>
                   </div>
                 </div>
@@ -719,7 +730,7 @@ export function DocsView() {
 
               <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  { label: "Foundry Test Suite", value: "54 / 54", note: "0 failed, 0 skipped" },
+                  { label: "Foundry Test Suite", value: "64 / 64", note: "0 failed, 0 skipped" },
                   { label: "Invariant Calls", value: "4,096", note: "128 runs, 0 reverts" },
                   { label: "Fuzz Iterations", value: "2,500", note: "Includes 6-dec curve math" },
                   { label: "Stress Test Ops", value: "300", note: "Multi-actor lifecycle" },

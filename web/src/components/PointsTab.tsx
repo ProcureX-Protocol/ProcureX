@@ -238,8 +238,8 @@ export function PointsTab({
 
           <div className="mt-4 grid gap-2 text-[11px] text-fgSecondary sm:grid-cols-3">
             <div className="rounded-lg bg-inset px-3 py-2">Check-In: +150 PTS / day</div>
-            <div className="rounded-lg bg-inset px-3 py-2">Router Swaps: up to +500 PTS / day</div>
-            <div className="rounded-lg bg-inset px-3 py-2">Referral Activation: +200 PTS</div>
+            <div className="rounded-lg bg-inset px-3 py-2">Swaps &amp; Vaults: up to +500 PTS / day</div>
+            <div className="rounded-lg bg-inset px-3 py-2">Referral (+200 PTS): real swap or vault deposit</div>
           </div>
         </div>
 

@@ -3,11 +3,15 @@ pragma solidity ^0.8.24;
 
 import {Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol";
 
-/// @title ProcureXTreasuryAndPrize
-/// @notice On-chain Shariah-compatible (Ujrah service-fee) revenue splitter for ProcureX V2.
-///         Splits real protocol swap fees cleanly between:
-///         - ProcureX Treasury (default 60%)
-///         - Weekly No-Loss Prize Pool (default 40%)
+interface IVaultEligibility {
+    function isDrawEligible(address user) external view returns (bool);
+}
+
+/// @title ProcureXTreasuryAndPrize (V2.9)
+/// @notice On-chain Shariah-compatible (Ujrah service-fee) revenue splitter for ProcureX.
+///         - buybackAsset (MYRC) routes 50% Treasury / 30% Weekly Prize Pool / 20% Buyback & Burn.
+///         - Non-buyback quote assets route 70% Treasury / 30% Weekly Prize Pool (0% stranded).
+///         - Enforces on-chain vault TWAB eligibility and commit-reveal verifiable draw seeds.
 contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
     address public treasury;
     address public buybackVault;
@@ -21,6 +25,10 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
     mapping(address => uint256) public nextDrawAtByToken;
     mapping(address => uint256) public epochByToken;
 
+    mapping(address => address) public prizeVaultByToken;
+    mapping(address => bytes32) public drawCommitByToken;
+    mapping(address => uint64) public drawCommitBlockByToken;
+
     mapping(address => uint256) public weeklyPrizeBalance;
     mapping(address => uint256) public totalTreasuryRevenue;
     mapping(address => uint256) public totalBuybackFunded;
@@ -30,6 +38,8 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
     event TreasuryUpdated(address indexed previousTreasury, address indexed newTreasury);
     event BuybackConfigUpdated(address indexed buybackVault, uint16 buybackSplitBps);
     event BuybackAssetUpdated(address indexed previousAsset, address indexed newAsset);
+    event PrizeVaultUpdated(address indexed token, address indexed vault);
+    event DrawSeedCommitted(address indexed token, bytes32 indexed commitHash, uint64 commitBlock);
     event BuybackFunded(address indexed token, uint256 amount);
     event SplitUpdated(uint16 treasurySplitBps, uint16 prizeSplitBps);
     event FeesDistributed(address indexed token, uint256 treasuryAmount, uint256 prizeAmount);
@@ -72,10 +82,25 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
         buybackAsset = _asset;
     }
 
+    function setPrizeVault(address token, address vault) external onlyOwner {
+        require(token != address(0), "ZERO_TOKEN");
+        prizeVaultByToken[token] = vault;
+        emit PrizeVaultUpdated(token, vault);
+    }
+
     function setSplit(uint16 newTreasurySplitBps) external onlyOwner {
         require(uint256(newTreasurySplitBps) + buybackSplitBps <= BPS_DENOMINATOR, "INVALID_SPLIT");
         treasurySplitBps = newTreasurySplitBps;
         emit SplitUpdated(newTreasurySplitBps, BPS_DENOMINATOR - newTreasurySplitBps - buybackSplitBps);
+    }
+
+    /// @notice Commits a secret hash prior to revealing the verifiable draw seed on a later block.
+    function commitDrawSeed(address token, bytes32 secretHash) external onlyOwner {
+        require(token != address(0), "ZERO_TOKEN");
+        require(secretHash != bytes32(0), "ZERO_COMMIT");
+        drawCommitByToken[token] = secretHash;
+        drawCommitBlockByToken[token] = uint64(block.number);
+        emit DrawSeedCommitted(token, secretHash, uint64(block.number));
     }
 
     /// @notice Splits undistributed token balance between Treasury, Buyback Vault, and Weekly Prize Pool.
@@ -119,17 +144,53 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
         emit FeesDistributed(token, treasuryAmt, prizeAmt);
     }
 
-    /// @notice Pays out the funded Weekly No-Loss Prize Pool for a given token to the verified draw winner.
+    /// @notice Verifiably settles a weekly prize draw using a previously committed secret seed.
+    function drawWeeklyWinnerWithReveal(address token, address winner, bytes32 secret)
+        external
+        onlyOwner
+        nonReentrant
+        returns (uint256 amountPaid)
+    {
+        bytes32 commitHash = drawCommitByToken[token];
+        uint64 commitBlock = drawCommitBlockByToken[token];
+        require(commitHash != bytes32(0), "NO_COMMIT");
+        require(commitHash == keccak256(abi.encodePacked(secret)), "BAD_SECRET");
+        require(block.number > commitBlock, "REVEAL_TOO_EARLY");
+        require(block.number <= uint256(commitBlock) + 256, "COMMIT_EXPIRED");
+
+        uint256 nextEp = epochByToken[token] + 1;
+        bytes32 drawRef = keccak256(abi.encodePacked(secret, blockhash(commitBlock), token, nextEp));
+
+        drawCommitByToken[token] = bytes32(0);
+        drawCommitBlockByToken[token] = 0;
+
+        return _executeDraw(token, winner, drawRef);
+    }
+
+    /// @notice Pays out the funded Weekly No-Loss Prize Pool for a given token to an eligible draw winner.
     function drawWeeklyWinner(address token, address winner, bytes32 drawRef)
         external
         onlyOwner
         nonReentrant
         returns (uint256 amountPaid)
     {
+        return _executeDraw(token, winner, drawRef);
+    }
+
+    function _executeDraw(address token, address winner, bytes32 drawRef)
+        internal
+        returns (uint256 amountPaid)
+    {
         uint256 readyAt = nextDrawAtByToken[token];
         if (readyAt == 0) readyAt = nextDrawAt;
         require(block.timestamp >= readyAt, "DRAW_NOT_READY");
         require(winner != address(0), "ZERO_WINNER");
+
+        address vault = prizeVaultByToken[token];
+        if (vault != address(0)) {
+            require(IVaultEligibility(vault).isDrawEligible(winner), "WINNER_NOT_ELIGIBLE");
+        }
+
         amountPaid = weeklyPrizeBalance[token];
         require(amountPaid > 0, "EMPTY_PRIZE_POOL");
 

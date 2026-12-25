@@ -352,8 +352,8 @@ export function computeSwapQuote(
       ? `${tokenIn} → MYRC → ${tokenOut}`
       : `${tokenIn} → USDC → ${tokenOut}`;
 
-  const multiplier = direct?.pointsMultiplier ?? 2.0;
-  const pointsEarned = Math.min(500, Math.max(10, Math.round(usdValue * 0.15 * multiplier)));
+  const hops = direct ? 1 : 2;
+  const pointsEarned = Math.min(500, hops * 25);
 
   void slippageBps;
 

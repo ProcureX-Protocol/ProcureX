@@ -12,6 +12,8 @@ export interface VaultPosition {
   amountAsset: number;
   usdValue: number;
   prizeTickets: number;
+  isDrawEligible?: boolean;
+  depositedAt?: number;
   updatedAt: string;
 }
 

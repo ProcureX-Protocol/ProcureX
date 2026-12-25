@@ -6,12 +6,15 @@ import {Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol
 
 interface IPioneerRecorder {
     function recordSwap(address trader, uint256 points) external;
+    function recordActivity(address user, uint256 amount, address token) external;
+    function unitsPerPoint(address token) external view returns (uint256);
 }
 
-/// @title ProcureXRouter (V2)
+/// @title ProcureXRouter (V2.1)
 /// @notice Frontier multi-hop swap & liquidity router for ProcureX on TEIZA NEXA.
 ///         Uses addLiquidityFor & swapFor so ERC-3643 compliance is strictly verified on the
 ///         end user (never the Router contract) across both open and gated pools.
+///         Supports volume-gated Pioneer activity recording for swaps and LP adds.
 contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
     IPioneerRecorder public pioneer;
 
@@ -84,6 +87,7 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
         SafeTransferLib.safeTransferFrom(tokenIn, msg.sender, address(this), amountIn);
         uint256 currentAmount = SafeTransferLib.balanceOf(tokenIn, address(this)) - balBefore;
         require(currentAmount > 0, "ZERO_RECEIVED");
+        uint256 receivedIn = currentAmount;
 
         uint256 hops = len - 1;
         for (uint256 i = 0; i < hops; i++) {
@@ -123,7 +127,15 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
         require(currentAmount >= minAmountOut, "SLIPPAGE_EXCEEDED");
 
         if (address(pioneer) != address(0)) {
-            pioneer.recordSwap(msg.sender, hops * SWAP_POINTS_PER_HOP);
+            uint256 unitAmt = 0;
+            try pioneer.unitsPerPoint(tokenIn) returns (uint256 u) {
+                unitAmt = u;
+            } catch {}
+            if (unitAmt > 0) {
+                try pioneer.recordActivity(msg.sender, receivedIn, tokenIn) {} catch {}
+            } else {
+                pioneer.recordSwap(msg.sender, hops * SWAP_POINTS_PER_HOP);
+            }
         }
 
         emit MultiHopSwapped(msg.sender, recipient, path[0], path[len - 1], amountIn, currentAmount, hops);
@@ -190,6 +202,10 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
         }
         if (recB > usedB) {
             SafeTransferLib.safeTransfer(tB, msg.sender, recB - usedB);
+        }
+
+        if (address(pioneer) != address(0) && usedA > 0) {
+            try pioneer.recordActivity(recipient, usedA, tA) {} catch {}
         }
 
         return ordered ? (usedA, usedB, sharesOut) : (usedB, usedA, sharesOut);
