@@ -1,0 +1,60 @@
+name: ProcureX Hourly Fee Split & Buyback Keeper
+
+on:
+  schedule:
+    - cron: "0 * * * *"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Run read-only simulation without broadcasting transactions"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: procurex-keeper
+  cancel-in-progress: false
+
+jobs:
+  keeper:
+    name: Distribute fees and execute buyback
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Foundry (cast)
+        uses: foundry-rs/foundry-toolchain@v1
+
+      - name: Run multi-quote fee split & TWAP buyback keeper
+        shell: bash
+        env:
+          RPC_URL: ${{ vars.RPC_URL || 'https://rpc.devnet.teiza.com' }}
+          TREASURY_PRIZE: ${{ vars.TREASURY_PRIZE || '0xE4dac5B4a39dB0C1CbeA4750b3734903aa6068e6' }}
+          BUYBACK: ${{ vars.BUYBACK || '0x5375061A77cF15931aDF6Ec3078138cE61D42E19' }}
+          ROUTER: ${{ vars.ROUTER || '0xD496f6FF5244c48940CFb32DAde0B57E657f6f3c' }}
+          LAUNCHPAD: ${{ vars.LAUNCHPAD || '0x7891F8592BAfA17f2480b55EbF0f610a56f35a2c' }}
+          MYRC: ${{ vars.MYRC || '0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e' }}
+          TEIZA: ${{ vars.TEIZA || '0x9b4C84BB733764d087c8E8380619C3d85c87eD8b' }}
+          SLIPPAGE_BPS: ${{ vars.SLIPPAGE_BPS || '300' }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run || false }}
+          PRIVATE_KEY: ${{ secrets.KEEPER_PRIVATE_KEY }}
+        run: |
+          if [ "$DRY_RUN_INPUT" = "true" ]; then
+            export DRY_RUN=1
+          elif [ -z "$PRIVATE_KEY" ]; then
+            echo "::notice::KEEPER_PRIVATE_KEY secret is not configured. Running in read-only DRY_RUN=1 mode. Add KEEPER_PRIVATE_KEY under Settings -> Secrets and variables -> Actions to enable live broadcasts."
+            export DRY_RUN=1
+          else
+            export DRY_RUN=0
+          fi
+          node contracts/script/keeper-buyback.mjs

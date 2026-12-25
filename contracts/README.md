@@ -55,6 +55,13 @@ $env:DRY_RUN = "1"
 node .\script\keeper-buyback.mjs
 ```
 
-Set `DRY_RUN=0` to broadcast live keeper transactions.
+Set `DRY_RUN=0` to broadcast live keeper transactions (when `DRY_RUN=1`, `PRIVATE_KEY` is optional for read-only simulations).
+
+### GitHub Actions Hourly Workflow
+
+[`.github/workflows/keeper.yml`](../.github/workflows/keeper.yml) runs `script/keeper-buyback.mjs` every hour (`0 * * * *`) plus manual `workflow_dispatch` with an optional `dry_run` input.
+
+- **Required Secret (for live broadcasts)**: Add `KEEPER_PRIVATE_KEY` under *Settings -> Secrets and variables -> Actions* using a dedicated low-balance gas wallet. If unset, the workflow automatically falls back to read-only `DRY_RUN=1` mode with a notice.
+- **Optional Repository Variables (for Mainnet cutover)**: Override `RPC_URL`, `TREASURY_PRIZE`, `BUYBACK`, `ROUTER`, `LAUNCHPAD`, `MYRC`, `TEIZA`, or `SLIPPAGE_BPS` under *Settings -> Secrets and variables -> Actions -> Variables*.
 
 Explorer: https://explorer.devnet.teiza.com

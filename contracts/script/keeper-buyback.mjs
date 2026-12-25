@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ProcureX Automated Revenue Split & TWAP Buyback Keeper (V2.8 Multi-Quote)
+ * ProcureX Automated Revenue Split & TWAP Buyback Keeper (V2.9 Multi-Quote)
  * ---------------------------------------------------------------------------
  * Runs via cron or GitHub Actions (e.g., hourly: `0 * * * *`).
  * Uses Foundry's `cast` CLI so no extra npm packages are required.
@@ -15,7 +15,7 @@
  *   TEIZA           TEIZA token address
  *
  * Optional:
- *   LAUNCHPAD           ProcureXLaunchpad V2.8 address (auto-discovers all quote tokens)
+ *   LAUNCHPAD           ProcureXLaunchpad V2.9 address (auto-discovers all quote tokens)
  *   EXTRA_QUOTE_TOKENS  Comma-separated additional quote token addresses to distribute
  *   SLIPPAGE_BPS        Default 300 (3.00%)
  *   DRY_RUN             Set "1" to log actions without broadcasting
@@ -37,15 +37,17 @@ const {
   DRY_RUN = "0",
 } = process.env;
 
-for (const [k, v] of Object.entries({
+const requiredEnv = {
   RPC_URL,
-  PRIVATE_KEY,
   TREASURY_PRIZE,
   BUYBACK,
   ROUTER,
   MYRC,
   TEIZA,
-})) {
+  ...(DRY_RUN === "1" ? {} : { PRIVATE_KEY }),
+};
+
+for (const [k, v] of Object.entries(requiredEnv)) {
   if (!v) {
     console.error(`Missing required env var: ${k}`);
     process.exit(1);
