@@ -14,6 +14,7 @@ import { floorAmountString, fmtCompactUsd, fmtNum, fmtUsd, shortAddr } from "@/l
 import {
   addrExplorerUrl,
   fetchOnChainQuote,
+  getLiveTokenPriceUsd,
   ONCHAIN_ADDRESSES,
   txExplorerUrl,
   type LiveProtocolMetrics,
@@ -164,7 +165,7 @@ export function TradeTab({
       ? directPool.tokenA === tokenIn
         ? liveDirectPool.reserveB / liveDirectPool.reserveA
         : liveDirectPool.reserveA / liveDirectPool.reserveB
-      : TEIZA_TOKENS[tokenIn].priceUsd / TEIZA_TOKENS[tokenOut].priceUsd;
+      : getLiveTokenPriceUsd(tokenIn) / getLiveTokenPriceUsd(tokenOut);
 
   const outTokenInfo = TEIZA_TOKENS[tokenOut];
   const outTokenAddr = ONCHAIN_ADDRESSES.tokens[tokenOut];
@@ -176,11 +177,11 @@ export function TradeTab({
   // Reserve split calculation for direct pool live depth bar
   const reserveAUsd =
     directPool && liveDirectPool
-      ? liveDirectPool.reserveA * TEIZA_TOKENS[directPool.tokenA].priceUsd
+      ? liveDirectPool.reserveA * getLiveTokenPriceUsd(directPool.tokenA)
       : 0;
   const reserveBUsd =
     directPool && liveDirectPool
-      ? liveDirectPool.reserveB * TEIZA_TOKENS[directPool.tokenB].priceUsd
+      ? liveDirectPool.reserveB * getLiveTokenPriceUsd(directPool.tokenB)
       : 0;
   const totalDepthUsd = reserveAUsd + reserveBUsd;
   const reserveAPct = totalDepthUsd > 0 ? (reserveAUsd / totalDepthUsd) * 100 : 50;
@@ -349,7 +350,7 @@ export function TradeTab({
 
             <div className="mt-2 flex items-center justify-between text-xs text-fgMuted tabular-nums">
               <span>
-                {quote ? fmtUsd(quote.amountOut * TEIZA_TOKENS[tokenOut].priceUsd) : "$0.00"}
+                {quote ? fmtUsd(quote.amountOut * getLiveTokenPriceUsd(tokenOut)) : "$0.00"}
               </span>
               {quote && quote.priceImpactBps > 0 && (
                 <span

@@ -3,10 +3,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { ShieldCheck, Sparkles } from "lucide-react";
 import { floorAmountString, fmtCompactUsd, fmtCountdown, fmtNum, fmtUsd } from "@/lib/format";
-import type { LiveProtocolMetrics } from "@/lib/onchain";
+import { getLiveTokenPriceUsd, type LiveProtocolMetrics } from "@/lib/onchain";
 import type { VaultPosition } from "@/lib/store";
 import {
-  TEIZA_TOKENS,
   YIELD_VAULTS,
   type TokenSymbol,
   type YieldVault,
@@ -24,18 +23,6 @@ interface VaultsTabProps {
   liveMetrics?: LiveProtocolMetrics | null;
 }
 
-function getNextSundayUtcMs(): number {
-  const now = new Date();
-  const target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 16, 0, 0));
-  const day = now.getUTCDay(); // 0 = Sun
-  let daysAhead = (7 - day) % 7;
-  if (daysAhead === 0 && now.getTime() >= target.getTime()) {
-    daysAhead = 7;
-  }
-  target.setUTCDate(target.getUTCDate() + daysAhead);
-  return target.getTime();
-}
-
 export function VaultsTab({
   vaultPositions,
   balances,
@@ -45,16 +32,25 @@ export function VaultsTab({
   onWithdrawVault,
   liveMetrics = null,
 }: VaultsTabProps) {
-  const [countdown, setCountdown] = useState("—");
+  const [countdown, setCountdown] = useState("Syncing...");
   const [mode, setMode] = useState<"DEPOSIT" | "WITHDRAW">("DEPOSIT");
   const [amountStr, setAmountStr] = useState("1000");
 
   useEffect(() => {
-    const update = () => setCountdown(fmtCountdown(getNextSundayUtcMs()));
+    const nextDrawSec = liveMetrics?.nextDrawAtSec ?? 0;
+    const update = () => {
+      if (nextDrawSec <= 0) {
+        setCountdown("Syncing...");
+      } else if (Date.now() >= nextDrawSec * 1000) {
+        setCountdown("Draw Ready");
+      } else {
+        setCountdown(fmtCountdown(nextDrawSec * 1000));
+      }
+    };
     update();
     const id = setInterval(update, 30_000);
     return () => clearInterval(id);
-  }, []);
+  }, [liveMetrics?.nextDrawAtSec]);
 
   const totalUserDepositsUsd = useMemo(
     () => Object.values(vaultPositions).reduce((acc, v) => acc + v.usdValue, 0),
@@ -71,7 +67,7 @@ export function VaultsTab({
     [selectedVaultId]
   );
 
-  const assetPrice = activeVault ? TEIZA_TOKENS[activeVault.asset].priceUsd : 1;
+  const assetPrice = activeVault ? getLiveTokenPriceUsd(activeVault.asset) : 1;
   const parsedAssetAmt = Number.parseFloat(amountStr) || 0;
   const parsedUsd = parsedAssetAmt * assetPrice;
   const activePos = activeVault ? vaultPositions[activeVault.id] : undefined;
@@ -101,7 +97,7 @@ export function VaultsTab({
 
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl bg-inset p-4">
-              <div className="text-[11px] text-fgMuted">Next Draw (Sun 16:00 UTC)</div>
+              <div className="text-[11px] text-fgMuted">Next Draw (On-Chain)</div>
               <div className="mt-1 text-lg font-semibold text-fg tabular-nums">{countdown}</div>
             </div>
             <div className="rounded-xl bg-inset p-4">

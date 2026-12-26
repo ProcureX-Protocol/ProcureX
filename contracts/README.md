@@ -64,4 +64,32 @@ Set `DRY_RUN=0` to broadcast live keeper transactions (when `DRY_RUN=1`, `PRIVAT
 - **Required Secret (for live broadcasts)**: Add `KEEPER_PRIVATE_KEY` under *Settings -> Secrets and variables -> Actions* using a dedicated low-balance gas wallet. If unset, the workflow automatically falls back to read-only `DRY_RUN=1` mode with a notice.
 - **Optional Repository Variables (for Mainnet cutover)**: Override `RPC_URL`, `TREASURY_PRIZE`, `BUYBACK`, `ROUTER`, `LAUNCHPAD`, `MYRC`, `TEIZA`, or `SLIPPAGE_BPS` under *Settings -> Secrets and variables -> Actions -> Variables*.
 
+## Verifiable Weekly Prize Draw (TWAB Commit-Reveal)
+
+`script/weekly-prize-draw.mjs` discovers depositors from `Deposited` logs, snapshots `isDrawEligible` and `currentTicketSeconds`, commits a random seed hash via `commitDrawSeed`, waits for the next block, computes the exact on-chain `drawRef`, and settles via `drawWeeklyWinnerWithReveal`:
+
+```powershell
+$env:RPC_URL = "https://rpc.devnet.teiza.com"
+$env:TREASURY_PRIZE = "0xE4dac5B4a39dB0C1CbeA4750b3734903aa6068e6"
+$env:VAULT = "0x5e295024deF7cf3439a5859c794f4258869Eab7a"
+$env:TOKEN = "0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e"
+$env:DRY_RUN = "1"
+node .\script\weekly-prize-draw.mjs
+```
+
+Set `DRY_RUN=0` and `PRIVATE_KEY` (the `ProcureXTreasuryAndPrize` owner) to broadcast live draws.
+
+## Mainnet Deployment & Safe Multisig Handover
+
+`script/DeployMainnet.s.sol` deploys the clean V2.9 production suite (no test tokens, no faucet, `ComplianceRegistry(false)` strict mode, `ProcureXRouter` V2.1 with volume-gated hooks, `ProcureXPioneer` V2 with `requireRealActivityForReferral = true`) and initiates `Ownable2Step` `transferOwnership(SAFE_MULTISIG)` on every contract.
+
+Required env vars: `PRIVATE_KEY`, `SAFE_MULTISIG`, `KEEPER_WALLET`, `MAINNET_MYRC`, `MAINNET_USDC`, `MAINNET_USDT`, `MAINNET_TEIZA` (optional: `MAINNET_WTTT`, `MAINNET_SUKUK`, `MAINNET_XAUM`, `MAINNET_CHAIN_ID`, `MAINNET_RPC_URL`).
+
+```powershell
+cd d:\teiza-app\contracts
+forge script script/DeployMainnet.s.sol:DeployMainnet --rpc-url $env:MAINNET_RPC_URL --broadcast
+```
+
+After broadcast, have the Safe multisig call `acceptOwnership()` on each deployed contract and seed initial liquidity.
+
 Explorer: https://explorer.devnet.teiza.com

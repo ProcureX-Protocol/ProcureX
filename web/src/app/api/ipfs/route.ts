@@ -4,8 +4,113 @@ import { safeExternalUrl } from "@/lib/format";
 export const dynamic = "force-dynamic";
 
 const MAX_IMAGE_BYTES = 2 * 1024 * 1024; // 2 MB
+const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+const MAX_UPLOADS_PER_WINDOW = 10;
+const MAX_TRACKED_IPS = 500;
+
+const uploadHitsByIp = new Map<string, number[]>();
+
+function getClientIp(req: NextRequest): string {
+  const cfIp = req.headers.get("cf-connecting-ip")?.trim();
+  if (cfIp) return cfIp;
+  const fwd = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return fwd || "unknown";
+}
+
+function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const cutoff = now - RATE_WINDOW_MS;
+
+  if (uploadHitsByIp.size >= MAX_TRACKED_IPS && !uploadHitsByIp.has(ip)) {
+    for (const [key, timestamps] of uploadHitsByIp) {
+      const fresh = timestamps.filter((ts) => ts > cutoff);
+      if (fresh.length === 0) uploadHitsByIp.delete(key);
+      else uploadHitsByIp.set(key, fresh);
+    }
+    if (uploadHitsByIp.size >= MAX_TRACKED_IPS) {
+      const oldestKey = uploadHitsByIp.keys().next().value;
+      if (oldestKey) uploadHitsByIp.delete(oldestKey);
+    }
+  }
+
+  const hits = (uploadHitsByIp.get(ip) ?? []).filter((ts) => ts > cutoff);
+  if (hits.length >= MAX_UPLOADS_PER_WINDOW) {
+    const retryAfterSec = Math.max(1, Math.ceil((hits[0] + RATE_WINDOW_MS - now) / 1000));
+    uploadHitsByIp.set(ip, hits);
+    return { allowed: false, retryAfterSec };
+  }
+
+  hits.push(now);
+  uploadHitsByIp.set(ip, hits);
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+function isAllowedOrigin(req: NextRequest): boolean {
+  const origin = req.headers.get("origin");
+  if (!origin) return true;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    const reqHost = req.headers.get("host")?.toLowerCase() ?? "";
+    if (originHost === reqHost) return true;
+    const hostname = new URL(origin).hostname.toLowerCase();
+    return hostname === "localhost" || hostname === "127.0.0.1";
+  } catch {
+    return false;
+  }
+}
+
+function detectImageMime(bytes: Uint8Array): string | null {
+  if (bytes.length < 12) return null;
+  // PNG: 89 50 4E 47 0D 0A 1A 0A
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  // JPEG: FF D8 FF
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  // GIF: 47 49 46 38 (GIF8)
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x38) {
+    return "image/gif";
+  }
+  // WebP: RIFF....WEBP
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
+  }
+  return null;
+}
 
 export async function POST(req: NextRequest) {
+  if (!isAllowedOrigin(req)) {
+    return NextResponse.json({ ok: false, error: "Forbidden origin" }, { status: 403 });
+  }
+
+  const rate = checkRateLimit(getClientIp(req));
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { ok: false, error: "Too many uploads. Please wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSec) } }
+    );
+  }
+
   try {
     const form = await req.formData();
     const name = String(form.get("name") || "").trim().slice(0, 48);
@@ -50,11 +155,25 @@ export async function POST(req: NextRequest) {
       if (file.size > MAX_IMAGE_BYTES) {
         return NextResponse.json({ ok: false, error: "Image must be under 2 MB" }, { status: 400 });
       }
-      if (!file.type.startsWith("image/")) {
-        return NextResponse.json({ ok: false, error: "Only image files are supported" }, { status: 400 });
+      if (file.type === "image/svg+xml" || !file.type.startsWith("image/")) {
+        return NextResponse.json(
+          { ok: false, error: "Only PNG, JPEG, GIF, or WebP images are supported" },
+          { status: 400 }
+        );
+      }
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const detectedMime = detectImageMime(bytes);
+      if (!detectedMime) {
+        return NextResponse.json(
+          { ok: false, error: "Invalid image binary signature (PNG, JPEG, GIF, or WebP only)" },
+          { status: 400 }
+        );
       }
       const pinForm = new FormData();
-      pinForm.append("file", file, file.name || `${symbol.toLowerCase()}.png`);
+      const safeFile = new File([bytes], file.name || `${symbol.toLowerCase()}.png`, {
+        type: detectedMime,
+      });
+      pinForm.append("file", safeFile);
       const imgRes = await fetch("https://api.pinata.cloud/pinning/pinFileToIPFS", {
         method: "POST",
         headers: { Authorization: `Bearer ${pinataJwt}` },

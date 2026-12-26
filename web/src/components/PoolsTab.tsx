@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { ArrowLeft, Search, ShieldCheck } from "lucide-react";
 import { floorAmountString, fmtCompactUsd, fmtNum, fmtUsd } from "@/lib/format";
-import type { LiveProtocolMetrics } from "@/lib/onchain";
+import { getLiveTokenPriceUsd, type LiveProtocolMetrics } from "@/lib/onchain";
 import type { LpPosition } from "@/lib/store";
 import {
   LIQUIDITY_POOLS,
@@ -97,8 +97,8 @@ export function PoolsTab({
         : 0;
     const estPoints = Math.round(amt * 0.25 * selectedPool.pointsMultiplier);
     const halfUsd = amt / 2;
-    const needA = halfUsd / TEIZA_TOKENS[selectedPool.tokenA].priceUsd;
-    const needB = halfUsd / TEIZA_TOKENS[selectedPool.tokenB].priceUsd;
+    const needA = halfUsd / getLiveTokenPriceUsd(selectedPool.tokenA);
+    const needB = halfUsd / getLiveTokenPriceUsd(selectedPool.tokenB);
     const insufficientAdd = Boolean(
       mode === "ADD" &&
         balances &&
@@ -111,8 +111,8 @@ export function PoolsTab({
         ? amt > 0 && !insufficientAdd
         : amt > 0 && Boolean(userPos) && amt <= (userPos?.usdValue ?? 0) + 1e-6;
 
-    const reserveAUsd = livePool ? livePool.reserveA * TEIZA_TOKENS[selectedPool.tokenA].priceUsd : 0;
-    const reserveBUsd = livePool ? livePool.reserveB * TEIZA_TOKENS[selectedPool.tokenB].priceUsd : 0;
+    const reserveAUsd = livePool ? livePool.reserveA * getLiveTokenPriceUsd(selectedPool.tokenA) : 0;
+    const reserveBUsd = livePool ? livePool.reserveB * getLiveTokenPriceUsd(selectedPool.tokenB) : 0;
     const totalResUsd = reserveAUsd + reserveBUsd;
     const resAPct = totalResUsd > 0 ? (reserveAUsd / totalResUsd) * 100 : 50;
 

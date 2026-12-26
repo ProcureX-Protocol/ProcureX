@@ -305,6 +305,20 @@ const TREASURY_ABI = [
   },
   {
     type: "function",
+    name: "nextDrawAt",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "nextDrawAtByToken",
+    stateMutability: "view",
+    inputs: [{ name: "token", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
     name: "treasurySplitBps",
     stateMutability: "view",
     inputs: [],
@@ -563,6 +577,7 @@ export interface LiveProtocolMetrics {
   treasuryRevenueUsd: number;
   weeklyPrizeFundedUsd: number;
   prizeEpoch: number;
+  nextDrawAtSec: number;
 }
 
 function defaultDeadline(): bigint {
@@ -630,6 +645,7 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
   let treasuryRevenueUsd = 0;
   let weeklyPrizeFundedUsd = 0;
   let prizeEpoch = 1;
+  let nextDrawAtSec = 0;
 
   // Phase 1: read raw reserves across all pools so we can derive USD reference prices
   await Promise.all(
@@ -752,8 +768,25 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
       const tp = ONCHAIN_ADDRESSES.treasuryPrize;
       if (!tp) return;
       try {
-        const ep = await publicClient.readContract({ address: tp, abi: TREASURY_ABI, functionName: "epoch" });
+        const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
+        const [ep, globalNextDraw, myrcNextDraw] = await Promise.all([
+          publicClient.readContract({ address: tp, abi: TREASURY_ABI, functionName: "epoch" }),
+          publicClient
+            .readContract({ address: tp, abi: TREASURY_ABI, functionName: "nextDrawAt" })
+            .catch(() => 0n),
+          myrcAddr
+            ? publicClient
+                .readContract({
+                  address: tp,
+                  abi: TREASURY_ABI,
+                  functionName: "nextDrawAtByToken",
+                  args: [myrcAddr],
+                })
+                .catch(() => 0n)
+            : Promise.resolve(0n),
+        ]);
         prizeEpoch = Number(ep);
+        nextDrawAtSec = myrcNextDraw > 0n ? Number(myrcNextDraw) : Number(globalNextDraw);
         const tokenList = Object.entries(ONCHAIN_ADDRESSES.tokens) as Array<[TokenSymbol, Address | null]>;
         await Promise.all(
           tokenList.map(async ([sym, tAddr]) => {
@@ -782,6 +815,7 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
     treasuryRevenueUsd,
     weeklyPrizeFundedUsd,
     prizeEpoch,
+    nextDrawAtSec,
   };
 }
 

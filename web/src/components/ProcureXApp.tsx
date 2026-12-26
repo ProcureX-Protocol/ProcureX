@@ -33,6 +33,7 @@ import {
   fetchOnChainState,
   fetchSingleLaunch,
   findSwapPath,
+  getLiveTokenPriceUsd,
   isOnChainConfigured,
   ONCHAIN_ADDRESSES,
   type LiveLaunchItem,
@@ -179,7 +180,7 @@ export function ProcureXApp({
         nextVaults[vaultId] = {
           vaultId,
           amountAsset: vb.amountAsset,
-          usdValue: vb.amountAsset * TEIZA_TOKENS[assetSym].priceUsd,
+          usdValue: vb.amountAsset * getLiveTokenPriceUsd(assetSym),
           prizeTickets: Math.round(vb.prizeTickets),
           isDrawEligible: vb.isDrawEligible,
           depositedAt: vb.depositedAt,
@@ -462,8 +463,8 @@ export function ProcureXApp({
         const provider = await ensureReadyProvider();
         if (!provider || !address) return;
         const halfUsd = usdAmount / 2;
-        const amtA = halfUsd / TEIZA_TOKENS[pool.tokenA].priceUsd;
-        const amtB = halfUsd / TEIZA_TOKENS[pool.tokenB].priceUsd;
+        const amtA = halfUsd / getLiveTokenPriceUsd(pool.tokenA);
+        const amtB = halfUsd / getLiveTokenPriceUsd(pool.tokenB);
         pushToast(`Approving & adding liquidity to ${pool.pairLabel}…`, "mono");
         const hash = await executeOnChainAddLiquidity(
           provider,
