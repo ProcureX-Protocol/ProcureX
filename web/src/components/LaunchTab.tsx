@@ -13,8 +13,9 @@ import {
   type LiveLaunchItem,
   type QuoteAssetConfig,
 } from "@/lib/onchain";
-import type { TokenSymbol } from "@/lib/teiza";
+import { TEIZA_TOKENS, type TokenSymbol } from "@/lib/teiza";
 import { LaunchTokenLogo } from "./LaunchTokenLogo";
+import { TokenAvatar } from "./TokenAvatar";
 import { useWallet } from "./WalletContext";
 
 interface LaunchTabProps {
@@ -333,6 +334,9 @@ export function LaunchTab({
                             : "bg-inset text-fgSecondary hover:bg-elevated hover:text-fg"
                         }`}
                       >
+                        {q.symbol in TEIZA_TOKENS && (
+                          <TokenAvatar symbol={q.symbol as TokenSymbol} size={18} />
+                        )}
                         <span>{q.symbol}</span>
                         {q.complianceGated && (
                           <span

@@ -33,6 +33,8 @@ export interface TeizaToken {
   shariahCertified: boolean;
   complianceTier: ComplianceTier;
   issuer: string;
+  logoUrl?: string;
+  logoPad?: boolean;
   isAccentMark?: boolean;
 }
 
@@ -48,6 +50,7 @@ export const TEIZA_TOKENS: Record<TokenSymbol, TeizaToken> = {
     shariahCertified: true,
     complianceTier: "Permissionless",
     issuer: "BLOX",
+    logoUrl: "/tokens/myrc.png",
     isAccentMark: true,
   },
   USDC: {
@@ -61,6 +64,7 @@ export const TEIZA_TOKENS: Record<TokenSymbol, TeizaToken> = {
     shariahCertified: false,
     complianceTier: "Permissionless",
     issuer: "Circle Bridged",
+    logoUrl: "/tokens/usdc.png",
   },
   USDT: {
     symbol: "USDT",
@@ -73,6 +77,7 @@ export const TEIZA_TOKENS: Record<TokenSymbol, TeizaToken> = {
     shariahCertified: false,
     complianceTier: "Permissionless",
     issuer: "Tether Bridged",
+    logoUrl: "/tokens/usdt.png",
   },
   TEIZA: {
     symbol: "TEIZA",
@@ -85,6 +90,8 @@ export const TEIZA_TOKENS: Record<TokenSymbol, TeizaToken> = {
     shariahCertified: true,
     complianceTier: "Permissionless",
     issuer: "TEIZA Protocol",
+    logoUrl: "/tokens/teiza.svg",
+    logoPad: true,
     isAccentMark: true,
   },
   SUKUK: {
@@ -110,6 +117,7 @@ export const TEIZA_TOKENS: Record<TokenSymbol, TeizaToken> = {
     shariahCertified: true,
     complianceTier: "SSDID Verified",
     issuer: "Regional Vault",
+    logoUrl: "/tokens/xaum.png",
   },
 };
 
