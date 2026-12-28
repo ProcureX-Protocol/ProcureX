@@ -116,10 +116,10 @@ export function Header({
             <button
               type="button"
               onClick={() => onSelectTab("explore")}
-              className="flex shrink-0 items-center gap-2 text-left"
+              className="flex shrink-0 items-center gap-1 text-left"
             >
-              <SwiezLogo className="h-5 w-5 text-fg" />
-              <span className="text-[15px] font-semibold tracking-tight text-fg">Swiez</span>
+              <SwiezLogo className="h-7 w-auto text-fg" />
+              <span className="text-[16px] font-semibold tracking-tight text-fg">Swiez</span>
             </button>
 
             <nav

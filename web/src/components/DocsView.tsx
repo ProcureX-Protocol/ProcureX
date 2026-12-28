@@ -199,11 +199,11 @@ export function DocsView() {
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>App</span>
             </Link>
-            <div className="flex items-center gap-2">
-              <SwiezLogo className="h-5 w-5 text-fg" />
+            <div className="flex items-center gap-1">
+              <SwiezLogo className="h-6 w-auto text-fg" />
               <span className="text-sm font-semibold tracking-tight text-fg">Swiez Docs</span>
               <span className="hidden rounded bg-surface px-2 py-0.5 text-[10px] font-medium text-fgMuted sm:inline-block">
-                V2.8
+                V2.9
               </span>
             </div>
           </div>

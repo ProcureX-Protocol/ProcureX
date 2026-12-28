@@ -23,10 +23,10 @@ export function Footer({ onSelectTab }: FooterProps) {
             <button
               type="button"
               onClick={() => onSelectTab("explore")}
-              className="flex items-center gap-2.5 text-left"
+              className="flex items-center gap-1.5 text-left"
             >
-              <SwiezLogo className="h-6 w-6 text-fg" />
-              <span className="text-base font-semibold tracking-tight text-fg">Swiez</span>
+              <SwiezLogo className="h-8 w-auto text-fg" />
+              <span className="text-[17px] font-semibold tracking-tight text-fg">Swiez</span>
             </button>
 
             <p className="text-[13px] leading-relaxed text-fgSecondary">
