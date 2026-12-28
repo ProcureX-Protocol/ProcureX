@@ -27,7 +27,7 @@ export interface ActivityRecord {
   txHash?: string;
 }
 
-export interface ProcureXUserState {
+export interface SwiezUserState {
   balances: Record<TokenSymbol, number>;
   lpPositions: Record<string, LpPosition>;
   vaultPositions: Record<string, VaultPosition>;
@@ -45,13 +45,13 @@ export interface ProcureXUserState {
   referralActivated: boolean;
 }
 
-const STORAGE_PREFIX = "procurex-state-v1:";
+const STORAGE_PREFIX = "swiez-state-v1:";
 
 export function makeReferralCode(address: string | null): string {
   return address || "";
 }
 
-export function createInitialState(address: string | null): ProcureXUserState {
+export function createInitialState(address: string | null): SwiezUserState {
   const balances = {} as Record<TokenSymbol, number>;
   for (const t of TOKEN_LIST) {
     balances[t.symbol] = 0;
@@ -79,12 +79,12 @@ function storageKey(address: string | null): string {
   return `${STORAGE_PREFIX}${(address || "guest").toLowerCase()}`;
 }
 
-export function loadUserState(address: string | null): ProcureXUserState {
+export function loadUserState(address: string | null): SwiezUserState {
   if (typeof window === "undefined") return createInitialState(address);
   try {
     const raw = localStorage.getItem(storageKey(address));
     if (!raw) return createInitialState(address);
-    const parsed = JSON.parse(raw) as Partial<ProcureXUserState>;
+    const parsed = JSON.parse(raw) as Partial<SwiezUserState>;
     const base = createInitialState(address);
     return {
       ...base,
@@ -100,7 +100,7 @@ export function loadUserState(address: string | null): ProcureXUserState {
   }
 }
 
-export function saveUserState(address: string | null, state: ProcureXUserState): void {
+export function saveUserState(address: string | null, state: SwiezUserState): void {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(storageKey(address), JSON.stringify(state));

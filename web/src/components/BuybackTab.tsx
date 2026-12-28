@@ -54,7 +54,7 @@ export function BuybackTab() {
               The <span className="font-normal italic text-accentText">buyback</span>
             </h1>
             <p className="mt-3 text-[14px] leading-relaxed text-fgSecondary">
-              Live burn stats from the ProcureX revenue splitter: 50% Treasury, 30% Weekly No Loss
+              Live burn stats from the Swiez revenue splitter: 50% Treasury, 30% Weekly No Loss
               Prize Pool, and 20% automated MEV protected TEIZA buyback and burn.
             </p>
           </div>
@@ -150,7 +150,7 @@ export function BuybackTab() {
             {metrics ? `${fmtNum(metrics.maxMyrcPerBuyback, 0)} MYRC` : "10,000 MYRC"}
           </div>
           <div className="mt-1 text-xs text-fgSecondary">
-            Swapped via ProcureXRouter with slippage guard
+            Swapped via SwiezRouter with slippage guard
           </div>
         </div>
 

@@ -255,7 +255,7 @@ export function VaultsTab({
             <div className="rounded-xl bg-inset p-3.5 text-xs text-fgSecondary">
               <div className="flex items-center gap-2 font-medium text-fg">
                 <ShieldCheck className="h-4 w-4 text-successText" />
-                <span>1:1 Principal Protected + TWAB Anti-Snipe (ProcureXVault.sol)</span>
+                <span>1:1 Principal Protected + TWAB Anti-Snipe (SwiezVault.sol)</span>
               </div>
               <p className="mt-1 leading-relaxed text-fgMuted">
                 100% of deposited {activeVault.asset} stays locked on-chain against minted shares.

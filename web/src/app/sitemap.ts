@@ -3,7 +3,7 @@ import { fetchLiveLaunches } from "@/lib/onchain";
 
 export const dynamic = "force-dynamic";
 
-const BASE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://procurex.teiza").replace(/\/+$/, "");
+const BASE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://swiez.teiza").replace(/\/+$/, "");
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const now = new Date();

@@ -1,19 +1,19 @@
-# ProcureX
+# Swiez
 
 Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Shariah aligned 1:1 TWAB No Loss Prize Vaults, anti-Sybil Pioneer V2 points, automated buyback and burn, and V2.9 multi-quote / V3 fair launch token launchpad on **TEIZA NEXA Devnet** (`Chain ID 36854461`).
 
 ## Key Features
 
-- **Sovereign FX StableSwap (`A=50`)**: Low slippage `MYRC/USDC` and `MYRC/USDT` corridors routed via `ProcureXRouter`.
+- **Sovereign FX StableSwap (`A=50`)**: Low slippage `MYRC/USDC` and `MYRC/USDT` corridors routed via `SwiezRouter`.
 - **Dual Mode Compliance**: Open permissionless rails alongside ERC-3643 / SSDID identity gated pools (`SUKUK/MYRC`, `XAUm/MYRC`).
 - **V2.8 Multi-Quote & Stock/RWA Pairing Launchpad**:
   - Whitelisted multi-quote pairing across `MYRC` (18 dec), `USDC` (6 dec), `TEIZA` (18 dec), `SUKUK` (18 dec, SSDID), `XAUm` (18 dec, SSDID), and future tokenized stocks.
-  - Fixed immutable `1,000,000` supply ERC-20 deployment via `ProcureXPoolFactory` in one transaction.
+  - Fixed immutable `1,000,000` supply ERC-20 deployment via `SwiezPoolFactory` in one transaction.
   - `70%` creator fee share paid strictly in the **paired quote asset** (zero creator token dumping).
   - `0.00%` price drop on graduation (excess uncirculated tokens burned to `0xdead`, initial LP permanently locked at `0xdead`).
   - Anti-snipe linear fee decay (`5%` to `1%` over 60s) and `5%` cumulative opening max wallet cap.
   - Two-way 2-hop and 3-hop Auto Zap (`buyWithToken` and `sellToToken`) with `minQuoteFromZap` MEV guard and permissionless post-graduation community LP.
-- **50 / 30 / 20 Protocol Flywheel & Commit-Reveal Draws**: Protocol fees route via `ProcureXTreasuryAndPrize` V2.9 (`buybackAsset` gated) to Treasury (`50%` MYRC / `70%` non-MYRC), Weekly No Loss Prize Pool (`30%` per-token epochs with on-chain eligibility & commit-reveal verifiable seeds), and TWAP `TEIZA` Buyback & Burn (`20%` MYRC only).
+- **50 / 30 / 20 Protocol Flywheel & Commit-Reveal Draws**: Protocol fees route via `SwiezTreasuryAndPrize` V2.9 (`buybackAsset` gated) to Treasury (`50%` MYRC / `70%` non-MYRC), Weekly No Loss Prize Pool (`30%` per-token epochs with on-chain eligibility & commit-reveal verifiable seeds), and TWAP `TEIZA` Buyback & Burn (`20%` MYRC only).
 - **1:1 TWAB Prize Vaults (V2)**: `MYRC`, `SUKUK`, and `XAUm` vaults with cumulative ticket-seconds accumulator, 24h anti-snipe minimum hold window (`isDrawEligible`), and unstoppable withdrawals even if deposits pause.
 - **Pioneer V2 (Anti-Sybil Points)**: Volume-gated points with multi-recorder hooks (Router + Vaults) and real-activity-gated referrals (`requireRealActivityForReferral = true`).
 - **AI & Agent Ready**: Dynamic `/llms.txt`, `/llms-full.txt`, and built-in non-custodial Streamable HTTP MCP server at `/api/mcp`.
@@ -36,13 +36,13 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
 | `XAUm` (ERC-3643 Test) | `0x763683Cf565f6b7e657BbDcbC67e516d492BEFC8` |
 | `WTTT` | `0xa4C297d79Cd86b538AfC55Cf1AF0cca3C4DE550F` |
 | `ComplianceRegistry` | `0xa2aF56b83e5dBd49A9a4B67AB9d9079E842D06f5` |
-| `ProcureXFaucet` | `0xD381b98d61A726bBFdED3d45d6a211102F81B304` |
-| `ProcureXPioneer` V2 | `0x659Cc65b9B15Cf06571aeF10b2E9E1449ABD879C` |
-| `ProcureXRouter` | `0xD496f6FF5244c48940CFb32DAde0B57E657f6f3c` |
-| `ProcureXTreasuryAndPrize` V2.9 | `0xE4dac5B4a39dB0C1CbeA4750b3734903aa6068e6` |
-| `ProcureXPoolFactory` V2.9 | `0x340f63E987AEd10cef9D74127f4f1cd7243fc2c4` |
-| `ProcureXLaunchpad` V2.9 | `0x7891F8592BAfA17f2480b55EbF0f610a56f35a2c` |
-| `ProcureXBuyback` | `0x5375061A77cF15931aDF6Ec3078138cE61D42E19` |
+| `SwiezFaucet` | `0xD381b98d61A726bBFdED3d45d6a211102F81B304` |
+| `SwiezPioneer` V2 | `0x659Cc65b9B15Cf06571aeF10b2E9E1449ABD879C` |
+| `SwiezRouter` | `0xD496f6FF5244c48940CFb32DAde0B57E657f6f3c` |
+| `SwiezTreasuryAndPrize` V2.9 | `0xE4dac5B4a39dB0C1CbeA4750b3734903aa6068e6` |
+| `SwiezPoolFactory` V2.9 | `0x340f63E987AEd10cef9D74127f4f1cd7243fc2c4` |
+| `SwiezLaunchpad` V2.9 | `0x7891F8592BAfA17f2480b55EbF0f610a56f35a2c` |
+| `SwiezBuyback` | `0x5375061A77cF15931aDF6Ec3078138cE61D42E19` |
 | Pool `myrc-usdc` | `0x581f447920D7e8E34e3F7CC5C84FAC913C314fEF` |
 | Pool `myrc-usdt` | `0xB47bDC8a47c8EC55477468d995759aD3f2a69400` |
 | Pool `teiza-myrc` | `0xcCf5AD8f46740F5445f5A263Cb1f9bA569595277` |

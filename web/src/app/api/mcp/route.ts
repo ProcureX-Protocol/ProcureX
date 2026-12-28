@@ -126,7 +126,7 @@ const TOOLS = [
   {
     name: "list_pools",
     description:
-      "Lists all 6 ProcureX liquidity pools with live reserves, StableSwap A=50 flags, fee bps, compliance mode, and contract addresses.",
+      "Lists all 6 Swiez liquidity pools with live reserves, StableSwap A=50 flags, fee bps, compliance mode, and contract addresses.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -136,7 +136,7 @@ const TOOLS = [
   {
     name: "quote_swap",
     description:
-      "Calls live ProcureXRouter.quoteExactIn on TEIZA NEXA Devnet to quote a swap between two supported tokens.",
+      "Calls live SwiezRouter.quoteExactIn on TEIZA NEXA Devnet to quote a swap between two supported tokens.",
     inputSchema: {
       type: "object",
       properties: {
@@ -157,7 +157,7 @@ const TOOLS = [
   {
     name: "list_launches",
     description:
-      "Returns live V2.8 multi-quote bonding curve and V3 instant pool token launches from ProcureXLaunchpad.",
+      "Returns live V2.9 multi-quote bonding curve and V3 instant pool token launches from SwiezLaunchpad.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -318,7 +318,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       }
       const item = await fetchSingleLaunch(addr);
       if (!item) {
-        return textResult({ error: "Token not found on ProcureXLaunchpad" }, true);
+        return textResult({ error: "Token not found on SwiezLaunchpad" }, true);
       }
       const rawBuyAmt =
         typeof args.quoteBuyAmount === "number" && args.quoteBuyAmount > 0
@@ -402,7 +402,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
           transactions: [
             {
               step: 1,
-              label: `Approve ${tokenIn} for ProcureXRouter`,
+              label: `Approve ${tokenIn} for SwiezRouter`,
               to: addrPath[0],
               value: "0x0",
               data: encodeFunctionData({
@@ -582,7 +582,7 @@ async function processRpcMessage(msg: JsonRpcRequest, origin: string) {
           resources: {},
         },
         serverInfo: {
-          name: "procurex-mcp",
+          name: "swiez-mcp",
           version: "1.0.0",
         },
       },
@@ -595,14 +595,14 @@ async function processRpcMessage(msg: JsonRpcRequest, origin: string) {
       result: {
         resources: [
           {
-            uri: "procurex://llms.txt",
-            name: "ProcureX LLM Index",
+            uri: "swiez://llms.txt",
+            name: "Swiez LLM Index",
             description: "Concise protocol overview, deployed addresses, and API links.",
             mimeType: "text/plain",
           },
           {
-            uri: "procurex://deployments.json",
-            name: "ProcureX Live Deployments",
+            uri: "swiez://deployments.json",
+            name: "Swiez Live Deployments",
             description: "Verified TEIZA NEXA Devnet contract addresses.",
             mimeType: "application/json",
           },
@@ -612,7 +612,7 @@ async function processRpcMessage(msg: JsonRpcRequest, origin: string) {
   }
   if (msg.method === "resources/read") {
     const uri = String(params.uri || "");
-    if (uri === "procurex://llms.txt") {
+    if (uri === "swiez://llms.txt") {
       return {
         jsonrpc: "2.0",
         id,
@@ -621,7 +621,7 @@ async function processRpcMessage(msg: JsonRpcRequest, origin: string) {
         },
       };
     }
-    if (uri === "procurex://deployments.json") {
+    if (uri === "swiez://deployments.json") {
       return {
         jsonrpc: "2.0",
         id,
@@ -695,7 +695,7 @@ export async function GET(req: NextRequest) {
   const origin = req.nextUrl.origin;
   return NextResponse.json(
     {
-      name: "procurex-mcp",
+      name: "swiez-mcp",
       version: "1.0.0",
       protocolVersion: PROTOCOL_VERSION,
       transport: "streamable-http",
@@ -709,7 +709,7 @@ export async function GET(req: NextRequest) {
       tools: TOOLS.map((t) => ({ name: t.name, description: t.description })),
       configExample: {
         mcpServers: {
-          procurex: {
+          swiez: {
             url: `${origin}/api/mcp`,
           },
         },

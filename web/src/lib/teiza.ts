@@ -247,7 +247,7 @@ export const YIELD_VAULTS: YieldVault[] = [
   {
     id: "myrc-sovereign-vault",
     name: "MYRC Sovereign Vault",
-    symbol: "pxMYRC",
+    symbol: "swMYRC",
     asset: "MYRC",
     strategyType: "FX Fee Share",
     prizeMultiplier: 2.0,
@@ -260,7 +260,7 @@ export const YIELD_VAULTS: YieldVault[] = [
   {
     id: "tokenized-sukuk-vault",
     name: "Tokenized Sukuk Vault",
-    symbol: "pxSUKUK",
+    symbol: "swSUKUK",
     asset: "SUKUK",
     strategyType: "Wakalah Sukuk",
     prizeMultiplier: 2.5,
@@ -273,7 +273,7 @@ export const YIELD_VAULTS: YieldVault[] = [
   {
     id: "xaum-gold-vault",
     name: "XAUm Gold Prize Vault",
-    symbol: "pxXAUm",
+    symbol: "swXAUm",
     asset: "XAUm",
     strategyType: "Allocated Gold Liquidity",
     prizeMultiplier: 1.5,

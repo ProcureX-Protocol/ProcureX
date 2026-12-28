@@ -1032,7 +1032,7 @@ export function TokenDetailView({
                     </span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-fgMuted">To ProcureX (30%)</span>
+                    <span className="text-fgMuted">To Swiez (30%)</span>
                     <span className="font-semibold text-fg tabular-nums">
                       {fmtNum(protocolFeesMyrc, 3)} {quoteSym}
                     </span>

@@ -1,4 +1,4 @@
-name: ProcureX Hourly Fee Split & Buyback Keeper
+name: Swiez Hourly Fee Split & Buyback Keeper
 
 on:
   schedule:
@@ -15,7 +15,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: procurex-keeper
+  group: swiez-keeper
   cancel-in-progress: false
 
 jobs:

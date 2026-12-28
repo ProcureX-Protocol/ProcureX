@@ -20,7 +20,7 @@ import {
 import { shortAddr } from "@/lib/format";
 import { getDeployedContractsList } from "@/lib/protocolDocs";
 import { TEIZA_NEXA_DEVNET } from "@/lib/teiza";
-import { ProcureXLogo } from "./ProcureXLogo";
+import { SwiezLogo } from "./SwiezLogo";
 
 type DocsTabId = "overview" | "launchpad" | "flywheel" | "contracts" | "security" | "api-mcp";
 
@@ -63,7 +63,7 @@ const MCP_TOOLS = [
   {
     name: "quote_swap",
     kind: "Read",
-    desc: "Live on-chain swap quote and path via ProcureXRouter.quoteExactIn.",
+    desc: "Live on-chain swap quote and path via SwiezRouter.quoteExactIn.",
   },
   {
     name: "list_launches",
@@ -124,13 +124,13 @@ const SOLIDITY_SIGNATURES = [
 ];
 
 const EIP170_SIZES = [
-  { contract: "ProcureXLaunchpad V2.9", bytes: "23,489 B", margin: "+1,087 B", limit: "24,576 B" },
-  { contract: "ProcureXPoolFactory V2.9", bytes: "13,509 B", margin: "+11,067 B", limit: "24,576 B" },
-  { contract: "ProcureXGraduatedPool", bytes: "8,315 B", margin: "+16,261 B", limit: "24,576 B" },
-  { contract: "ProcureXRouter", bytes: "5,960 B", margin: "+18,616 B", limit: "24,576 B" },
-  { contract: "ProcureXTreasuryAndPrize V2.9", bytes: "5,588 B", margin: "+18,988 B", limit: "24,576 B" },
-  { contract: "ProcureXVault V2 (TWAB)", bytes: "5,485 B", margin: "+19,091 B", limit: "24,576 B" },
-  { contract: "ProcureXPioneer V2", bytes: "3,501 B", margin: "+21,075 B", limit: "24,576 B" },
+  { contract: "SwiezLaunchpad V2.9", bytes: "23,489 B", margin: "+1,087 B", limit: "24,576 B" },
+  { contract: "SwiezPoolFactory V2.9", bytes: "13,509 B", margin: "+11,067 B", limit: "24,576 B" },
+  { contract: "SwiezGraduatedPool", bytes: "8,315 B", margin: "+16,261 B", limit: "24,576 B" },
+  { contract: "SwiezRouter", bytes: "5,960 B", margin: "+18,616 B", limit: "24,576 B" },
+  { contract: "SwiezTreasuryAndPrize V2.9", bytes: "5,588 B", margin: "+18,988 B", limit: "24,576 B" },
+  { contract: "SwiezVault V2 (TWAB)", bytes: "5,485 B", margin: "+19,091 B", limit: "24,576 B" },
+  { contract: "SwiezPioneer V2", bytes: "3,501 B", margin: "+21,075 B", limit: "24,576 B" },
 ];
 
 function isValidTab(value: string): value is DocsTabId {
@@ -139,7 +139,7 @@ function isValidTab(value: string): value is DocsTabId {
 
 export function DocsView() {
   const [activeTab, setActiveTab] = useState<DocsTabId>("overview");
-  const [origin, setOrigin] = useState("https://procurex.teiza");
+  const [origin, setOrigin] = useState("https://swiez.teiza");
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const contracts = getDeployedContractsList();
 
@@ -172,7 +172,7 @@ export function DocsView() {
   const mcpConfigJson = JSON.stringify(
     {
       mcpServers: {
-        procurex: {
+        swiez: {
           url: `${origin}/api/mcp`,
         },
       },
@@ -200,8 +200,8 @@ export function DocsView() {
               <span>App</span>
             </Link>
             <div className="flex items-center gap-2">
-              <ProcureXLogo className="h-5 w-5 text-fg" />
-              <span className="text-sm font-semibold tracking-tight text-fg">ProcureX Docs</span>
+              <SwiezLogo className="h-5 w-5 text-fg" />
+              <span className="text-sm font-semibold tracking-tight text-fg">Swiez Docs</span>
               <span className="hidden rounded bg-surface px-2 py-0.5 text-[10px] font-medium text-fgMuted sm:inline-block">
                 V2.8
               </span>
@@ -346,7 +346,7 @@ export function DocsView() {
                   </span>
                 </div>
                 <h1 className="text-3xl font-semibold tracking-tight text-fg sm:text-4xl">
-                  ProcureX Protocol Documentation
+                  Swiez Protocol Documentation
                 </h1>
                 <p className="max-w-2xl text-[14px] leading-relaxed text-fgSecondary sm:text-[15px]">
                   Verified smart contract addresses, V2.8 multi-quote and stock/RWA launchpad math,
@@ -512,7 +512,7 @@ export function DocsView() {
                   },
                   {
                     title: "0.00% Graduation Drop",
-                    body: "Every launch deploys a fixed 1,000,000 supply ERC-20 via ProcureXPoolFactory. Upon reaching graduationTarget, excess uncirculated tokens burn to 0xdead so spot price stays continuous and LP locks permanently.",
+                    body: "Every launch deploys a fixed 1,000,000 supply ERC-20 via SwiezPoolFactory. Upon reaching graduationTarget, excess uncirculated tokens burn to 0xdead so spot price stays continuous and LP locks permanently.",
                   },
                   {
                     title: "Anti-Snipe Decay & Max Wallet",
@@ -524,7 +524,7 @@ export function DocsView() {
                   },
                   {
                     title: "2-Hop & 3-Hop Atomic Auto Zap",
-                    body: "Traders enter or exit any launch from USDC or MYRC using buyWithToken and sellToToken via ProcureXRouter, guarded by minQuoteFromZap and minTokensOut slippage bounds.",
+                    body: "Traders enter or exit any launch from USDC or MYRC using buyWithToken and sellToToken via SwiezRouter, guarded by minQuoteFromZap and minTokensOut slippage bounds.",
                   },
                   {
                     title: "End-to-End SSDID Compliance",
@@ -558,14 +558,14 @@ export function DocsView() {
                   <p className="mt-2 text-xs leading-relaxed text-fgSecondary">
                     MYRC/USDC and MYRC/USDT run an amplified StableSwap invariant (A=50) normalized
                     across 6-decimal and 18-decimal assets for low-slippage Ringgit settlement.
-                    Multi-hop swaps execute atomically through ProcureXRouter with deadline and
+                    Multi-hop swaps execute atomically through SwiezRouter with deadline and
                     minAmountOut protection.
                   </p>
                 </div>
                 <div className="rounded-2xl bg-surface p-6">
                   <h2 className="text-base font-semibold text-fg">1:1 TWAB Prize Vaults (V2)</h2>
                   <p className="mt-2 text-xs leading-relaxed text-fgSecondary">
-                    ProcureXVault holds 100% of deposited MYRC, SUKUK, or XAUm strictly 1:1 on-chain
+                    SwiezVault holds 100% of deposited MYRC, SUKUK, or XAUm strictly 1:1 on-chain
                     with a cumulative TWAB ticket-seconds accumulator and 24h minimum hold window
                     enforced by isDrawEligible(). Weekly draws support commit-reveal verifiable
                     seeds (commitDrawSeed + drawWeeklyWinnerWithReveal). Principal stays
@@ -579,7 +579,7 @@ export function DocsView() {
                   Revenue Split &amp; buybackAsset Gate
                 </h2>
                 <p className="mt-1.5 text-xs leading-relaxed text-fgSecondary">
-                  ProcureXTreasuryAndPrize checks whether the fee token matches buybackAsset
+                  SwiezTreasuryAndPrize checks whether the fee token matches buybackAsset
                   (official MYRC at {shortAddr("0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e")}).
                 </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
@@ -595,7 +595,7 @@ export function DocsView() {
                         <span className="font-mono font-semibold text-fg">30%</span>
                       </div>
                       <div className="flex justify-between">
-                        <span>ProcureXBuyback (TEIZA burn)</span>
+                        <span>SwiezBuyback (TEIZA burn)</span>
                         <span className="font-mono font-semibold text-fg">20%</span>
                       </div>
                     </div>
@@ -612,14 +612,14 @@ export function DocsView() {
                         <span className="font-mono font-semibold text-fg">30%</span>
                       </div>
                       <div className="flex justify-between">
-                        <span>ProcureXBuyback (bypassed)</span>
+                        <span>SwiezBuyback (bypassed)</span>
                         <span className="font-mono font-semibold text-fg">0%</span>
                       </div>
                     </div>
                   </div>
                 </div>
                 <p className="mt-3 text-[11px] text-fgMuted">
-                  Bypassing ProcureXBuyback for foreign quote assets guarantees USDC, TEIZA, SUKUK,
+                  Bypassing SwiezBuyback for foreign quote assets guarantees USDC, TEIZA, SUKUK,
                   XAUm, or stock tokens can never be stranded inside the MYRC buyback contract.
                 </p>
               </section>
@@ -628,14 +628,14 @@ export function DocsView() {
                 <h2 className="text-base font-semibold text-fg">TWAP Buyback &amp; Pioneer Points</h2>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2 text-xs">
                   <div className="rounded-xl bg-inset p-4">
-                    <div className="font-semibold text-fg">ProcureXBuyback</div>
+                    <div className="font-semibold text-fg">SwiezBuyback</div>
                     <p className="mt-1.5 leading-relaxed text-fgSecondary">
                       Enforces a 60 minute cooldown and 10,000 MYRC per-execution MEV cap. Bought
                       TEIZA burns permanently to 0x0000...dead with zero admin withdrawal path.
                     </p>
                   </div>
                   <div className="rounded-xl bg-inset p-4">
-                    <div className="font-semibold text-fg">ProcureXPioneer V2 (Anti-Sybil)</div>
+                    <div className="font-semibold text-fg">SwiezPioneer V2 (Anti-Sybil)</div>
                     <p className="mt-1.5 leading-relaxed text-fgSecondary">
                       Daily streak check-ins (+150 PTS), volume-gated swap and vault deposit
                       rewards (capped at 500 PTS/day), and anti-Sybil referrals (+200 PTS) unlocked
@@ -785,7 +785,7 @@ export function DocsView() {
                 {[
                   {
                     title: "Ownership & Access Control",
-                    body: "Ownable2Step prevents accidental ownership loss. LaunchToken creation is restricted to onlyLaunchpad via ProcureXPoolFactory. Fee claims use pull accounting with per-quote balances.",
+                    body: "Ownable2Step prevents accidental ownership loss. LaunchToken creation is restricted to onlyLaunchpad via SwiezPoolFactory. Fee claims use pull accounting with per-quote balances.",
                   },
                   {
                     title: "Reentrancy & Safe Transfers",
@@ -797,7 +797,7 @@ export function DocsView() {
                   },
                   {
                     title: "No Stranded Tokens or Rugs",
-                    body: "LP shares lock permanently at 0x0000...dead. Non-MYRC quote tokens bypass ProcureXBuyback via buybackAsset gating. Vault principal remains 100% redeemable even when paused.",
+                    body: "LP shares lock permanently at 0x0000...dead. Non-MYRC quote tokens bypass SwiezBuyback via buybackAsset gating. Vault principal remains 100% redeemable even when paused.",
                   },
                 ].map((card) => (
                   <div key={card.title} className="rounded-2xl bg-surface p-5">
@@ -816,7 +816,7 @@ export function DocsView() {
                   API, llms.txt &amp; MCP Server
                 </h1>
                 <p className="max-w-2xl text-[14px] leading-relaxed text-fgSecondary">
-                  Connect Claude, Cursor, or any MCP compatible agent directly to ProcureX. All
+                  Connect Claude, Cursor, or any MCP compatible agent directly to Swiez. All
                   tools are strictly non-custodial: zero private keys ever touch the server.
                 </p>
               </section>

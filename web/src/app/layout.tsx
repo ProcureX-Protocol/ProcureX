@@ -13,19 +13,19 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "ProcureX | Sovereign FX & Liquidity on TEIZA NEXA",
+  title: "Swiez | Sovereign FX & Liquidity on TEIZA NEXA",
   description:
     "The canonical multi-currency FX engine, dual-mode liquidity hub (Permissionless + ERC-3643), Shariah aligned real yield vaults, and Pioneer Season 1 on TEIZA NEXA.",
   icons: {
-    icon: "/procurex-logo.svg",
-    apple: "/procurex-logo.png",
+    icon: "/swiez-logo.svg",
+    apple: "/swiez-logo.png",
   },
 };
 
 const themeInitScript = `
 (function() {
   try {
-    var t = localStorage.getItem('procurex-theme');
+    var t = localStorage.getItem('swiez-theme');
     var root = document.documentElement;
     if (t === 'light') {
       root.classList.remove('dark');

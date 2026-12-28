@@ -19,14 +19,14 @@ export function getDeployedContractsList(): DeployedContractEntry[] {
     if (addr) list.push({ group, label, note, address: addr });
   };
 
-  push("Core", "ProcureXLaunchpad V2.9", "Multi-quote bonding curve, V3 instant pool, stock/RWA SSDID pairing, 2-hop/3-hop Zap", ONCHAIN_ADDRESSES.launchpad);
-  push("Core", "ProcureXRouter", "Multi-hop FX and RWA swap router", ONCHAIN_ADDRESSES.router);
-  push("Core", "ProcureXTreasuryAndPrize V2.9", "50/30/20 MYRC splitter with buybackAsset gate, vault eligibility & commit-reveal draw", ONCHAIN_ADDRESSES.treasuryPrize);
-  push("Core", "ProcureXBuyback", "TWAP buyback and burn to 0xdead", ONCHAIN_ADDRESSES.buyback);
-  push("Core", "ProcureXPoolFactory", "Deploys LaunchToken ERC-20s and graduated constant product pools", ONCHAIN_ADDRESSES.poolFactory);
+  push("Core", "SwiezLaunchpad V2.9", "Multi-quote bonding curve, V3 instant pool, stock/RWA SSDID pairing, 2-hop/3-hop Zap", ONCHAIN_ADDRESSES.launchpad);
+  push("Core", "SwiezRouter", "Multi-hop FX and RWA swap router", ONCHAIN_ADDRESSES.router);
+  push("Core", "SwiezTreasuryAndPrize V2.9", "50/30/20 MYRC splitter with buybackAsset gate, vault eligibility & commit-reveal draw", ONCHAIN_ADDRESSES.treasuryPrize);
+  push("Core", "SwiezBuyback", "TWAP buyback and burn to 0xdead", ONCHAIN_ADDRESSES.buyback);
+  push("Core", "SwiezPoolFactory", "Deploys LaunchToken ERC-20s and graduated constant product pools", ONCHAIN_ADDRESSES.poolFactory);
   push("Core", "ComplianceRegistry", "ERC-3643 / SSDID identity registry", ONCHAIN_ADDRESSES.registry);
-  push("Core", "ProcureXFaucet", "Devnet test token pack faucet", ONCHAIN_ADDRESSES.faucet);
-  push("Core", "ProcureXPioneer V2", "Volume-gated points, daily streaks & anti-Sybil real-activity referrals", ONCHAIN_ADDRESSES.pioneer);
+  push("Core", "SwiezFaucet", "Devnet test token pack faucet", ONCHAIN_ADDRESSES.faucet);
+  push("Core", "SwiezPioneer V2", "Volume-gated points, daily streaks & anti-Sybil real-activity referrals", ONCHAIN_ADDRESSES.pioneer);
   push("Core", "WTTT", "Wrapped native TTT", ONCHAIN_ADDRESSES.wttt);
 
   for (const t of TOKEN_LIST) {
@@ -57,9 +57,9 @@ export function getDeployedContractsList(): DeployedContractEntry[] {
 export function buildLlmsTxt(origin: string): string {
   const base = origin.replace(/\/+$/, "");
   const lines = [
-    "# ProcureX",
+    "# Swiez",
     "",
-    "> Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, 1:1 principal protected No Loss Prize Vaults, and V2.8 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) launchpad on TEIZA NEXA Devnet.",
+    "> Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, 1:1 principal protected No Loss Prize Vaults, and V2.9 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) launchpad on TEIZA NEXA Devnet.",
     "",
     "## Network",
     `- Name: ${TEIZA_NEXA_DEVNET.name}`,
@@ -77,19 +77,19 @@ export function buildLlmsTxt(origin: string): string {
     `- [Leaderboard API](${base}/api/leaderboard): Live on-chain Pioneer Season 1 scores`,
     "",
     "## Core Contracts (TEIZA NEXA Devnet)",
-    `- ProcureXLaunchpad V2.8: ${ONCHAIN_ADDRESSES.launchpad ?? "not configured"}`,
-    `- ProcureXRouter: ${ONCHAIN_ADDRESSES.router ?? "not configured"}`,
-    `- ProcureXTreasuryAndPrize: ${ONCHAIN_ADDRESSES.treasuryPrize ?? "not configured"}`,
-    `- ProcureXBuyback: ${ONCHAIN_ADDRESSES.buyback ?? "not configured"}`,
+    `- SwiezLaunchpad V2.9: ${ONCHAIN_ADDRESSES.launchpad ?? "not configured"}`,
+    `- SwiezRouter: ${ONCHAIN_ADDRESSES.router ?? "not configured"}`,
+    `- SwiezTreasuryAndPrize: ${ONCHAIN_ADDRESSES.treasuryPrize ?? "not configured"}`,
+    `- SwiezBuyback: ${ONCHAIN_ADDRESSES.buyback ?? "not configured"}`,
     `- ComplianceRegistry: ${ONCHAIN_ADDRESSES.registry ?? "not configured"}`,
-    `- ProcureXFaucet: ${ONCHAIN_ADDRESSES.faucet ?? "not configured"}`,
-    `- ProcureXPioneer: ${ONCHAIN_ADDRESSES.pioneer ?? "not configured"}`,
+    `- SwiezFaucet: ${ONCHAIN_ADDRESSES.faucet ?? "not configured"}`,
+    `- SwiezPioneer: ${ONCHAIN_ADDRESSES.pioneer ?? "not configured"}`,
     "",
     "## MCP Tools (Non-Custodial)",
     "- get_protocol_overview: Network info, live TVL, prize pool, buyback burn stats, and deployed addresses",
     "- list_pools: Live pool reserves, StableFX A=50 flags, fee bps, and ERC-3643 tiers",
-    "- quote_swap: Live on-chain quote from ProcureXRouter.quoteExactIn",
-    "- list_launches: Live V2.8 multi-quote bonding curve and V3 instant pool token launches",
+    "- quote_swap: Live on-chain quote from SwiezRouter.quoteExactIn",
+    "- list_launches: Live V2.9 multi-quote bonding curve and V3 instant pool token launches",
     "- get_token_details: Live token spot state, graduation progress, LP reserves, and optional buy/sell quotes",
     "- build_unsigned_tx: Encodes unsigned calldata (to, data, value) for swaps, launch trades, or vault deposits",
   ];
@@ -101,10 +101,10 @@ export function buildLlmsFullTxt(origin: string): string {
   const contracts = getDeployedContractsList();
 
   const sections = [
-    "# ProcureX Full Protocol Specification",
+    "# Swiez Full Protocol Specification",
     "",
     "## Overview",
-    "ProcureX combines a Ringgit StableSwap FX engine (MYRC/USDC and MYRC/USDT with amplification A=50), dual mode Permissionless and ERC-3643/SSDID pools, Shariah aligned 1:1 principal protected No Loss Prize Vaults, a 50/30/20 Treasury/Prize/Buyback revenue flywheel with buybackAsset gating (non-MYRC routes 70% Treasury / 30% Prize / 0% Buyback), and a V2.8 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) bonding curve + V3 instant locked pool launchpad on TEIZA NEXA.",
+    "Swiez combines a Ringgit StableSwap FX engine (MYRC/USDC and MYRC/USDT with amplification A=50), dual mode Permissionless and ERC-3643/SSDID pools, Shariah aligned 1:1 principal protected No Loss Prize Vaults, a 50/30/20 Treasury/Prize/Buyback revenue flywheel with buybackAsset gating (non-MYRC routes 70% Treasury / 30% Prize / 0% Buyback), and a V2.9 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) bonding curve + V3 instant locked pool launchpad on TEIZA NEXA.",
     "",
     "## Network",
     `- Name: ${TEIZA_NEXA_DEVNET.name}`,
@@ -137,20 +137,20 @@ export function buildLlmsFullTxt(origin: string): string {
     "",
     "## Launchpad V2.8 Multi-Quote & Stock/RWA Pairing Mechanics",
     "- Supported quote assets (whitelisted via configureQuoteAsset): MYRC (18 dec), USDC (6 dec), TEIZA (18 dec), SUKUK (18 dec, SSDID), XAUm (18 dec, SSDID), plus future tokenized stocks",
-    "- Total supply: 1,000,000 fixed immutable ERC-20 tokens (18 decimals) deployed via ProcureXPoolFactory",
+    "- Total supply: 1,000,000 fixed immutable ERC-20 tokens (18 decimals) deployed via SwiezPoolFactory",
     "- Immutable per-launch curve snapshots: virtualQuote and graduationTarget locked at creation",
     "- Graduation continuity: excess uncirculated tokens burned to 0xdead for 0.00% price drop",
     "- Base swap fee: 1.00% charged strictly in the paired quote asset (70% creator / 30% protocol)",
     "- Creator fee claims: claimCreatorFeesFor(quoteToken) pays creators directly in the paired quote asset",
     "- Anti-snipe window: linear decay from 5.00% to 1.00% over 60 seconds; cumulative opening max wallet 50,000 tokens (5%)",
-    "- Two-way 2-hop and 3-hop Auto Zap: buyWithToken and sellToToken route via ProcureXRouter (with minQuoteFromZap MEV guard)",
+    "- Two-way 2-hop and 3-hop Auto Zap: buyWithToken and sellToToken route via SwiezRouter (with minQuoteFromZap MEV guard)",
     "- V3 Instant Pool: launchInstantPoolWithQuote skips curve, locks 100% initial LP at 0xdead",
     "- Compliance gating: regulated RWA and stock quote pairs enforce SSDID verification end-to-end across curve, fee recipients, and graduated pools",
     "",
     "## Protocol Flywheel (50 / 30 / 20 & buybackAsset Gate)",
-    "- ProcureXTreasuryAndPrize checks buybackAsset (official MYRC): MYRC protocol fees split 50% Treasury, 30% Weekly No Loss Prize Pool, 20% Buyback Vault",
-    "- Non-MYRC quote tokens bypass ProcureXBuyback and split 70% Treasury / 30% per-token Weekly Prize Pool so foreign quote tokens never get stranded",
-    "- ProcureXBuyback enforces cooldown (default 60 min) and per-execution MEV cap (default 10,000 MYRC), burning bought TEIZA to 0xdead",
+    "- SwiezTreasuryAndPrize checks buybackAsset (official MYRC): MYRC protocol fees split 50% Treasury, 30% Weekly No Loss Prize Pool, 20% Buyback Vault",
+    "- Non-MYRC quote tokens bypass SwiezBuyback and split 70% Treasury / 30% per-token Weekly Prize Pool so foreign quote tokens never get stranded",
+    "- SwiezBuyback enforces cooldown (default 60 min) and per-execution MEV cap (default 10,000 MYRC), burning bought TEIZA to 0xdead",
     "- Automated off-chain keeper script: contracts/script/keeper-buyback.mjs",
     "",
     "## REST API Endpoints",
@@ -194,7 +194,7 @@ export function buildLlmsFullTxt(origin: string): string {
     JSON.stringify(
       {
         mcpServers: {
-          procurex: {
+          swiez: {
             url: `${base}/api/mcp`,
           },
         },

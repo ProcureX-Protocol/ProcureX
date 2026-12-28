@@ -19,7 +19,7 @@ import type { ActivityRecord } from "@/lib/store";
 import { LIQUIDITY_POOLS, type TokenSymbol } from "@/lib/teiza";
 import type { AppTab } from "./CommandPalette";
 import { LaunchTokenLogo } from "./LaunchTokenLogo";
-import { ProcureXDitherCanvas } from "./ProcureXDitherCanvas";
+import { SwiezDitherCanvas } from "./SwiezDitherCanvas";
 import { PairAvatar } from "./TokenAvatar";
 
 interface ExploreTabProps {
@@ -343,7 +343,7 @@ export function ExploreTab({
 
       {/* Editorial Vault Banner with Blended Gold Dither Backdrop */}
       <section className="relative flex min-h-[108px] flex-col justify-between gap-4 overflow-hidden rounded-2xl bg-surface px-6 py-5 sm:min-h-[120px] sm:flex-row sm:items-center sm:px-7 sm:py-6">
-        <ProcureXDitherCanvas variant="band" tone="gold" interactive={false} className="opacity-85" />
+        <SwiezDitherCanvas variant="band" tone="gold" interactive={false} className="opacity-85" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-surface/95 via-surface/72 to-transparent" />
 
         <div className="relative z-10 max-w-2xl">
@@ -914,10 +914,10 @@ export function ExploreTab({
         </div>
       </section>
 
-      {/* One ProcureX, Four Pillars */}
+      {/* One Swiez, Four Pillars */}
       <section className="space-y-4">
         <h2 className="text-2xl font-semibold tracking-tight text-fg">
-          One ProcureX, <span className="font-normal italic text-accentText">four pillars</span>
+          One Swiez, <span className="font-normal italic text-accentText">four pillars</span>
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <button

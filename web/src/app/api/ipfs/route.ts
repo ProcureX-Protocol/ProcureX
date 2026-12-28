@@ -200,7 +200,7 @@ export async function POST(req: NextRequest) {
         twitter: twitter || undefined,
         telegram: telegram || undefined,
       },
-      launchpad: "ProcureX V2/V3 · TEIZA NEXA",
+      launchpad: "Swiez V2.9/V3 · TEIZA NEXA",
     };
 
     const metaRes = await fetch("https://api.pinata.cloud/pinning/pinJSONToIPFS", {
@@ -210,7 +210,7 @@ export async function POST(req: NextRequest) {
         "content-type": "application/json",
       },
       body: JSON.stringify({
-        pinataMetadata: { name: `procurex-${symbol.toLowerCase()}` },
+        pinataMetadata: { name: `swiez-${symbol.toLowerCase()}` },
         pinataContent: metadata,
       }),
     });

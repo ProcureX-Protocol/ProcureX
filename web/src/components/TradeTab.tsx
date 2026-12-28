@@ -477,7 +477,7 @@ export function TradeTab({
                 </div>
                 <div className="mt-1 text-xs text-fgMuted">
                   {liveQuote
-                    ? `Live quote via ProcureXRouter (${liveQuote.path.join(" → ")})`
+                    ? `Live quote via SwiezRouter (${liveQuote.path.join(" → ")})`
                     : directPool && liveDirectPool
                       ? "Spot ratio from live pool reserves"
                       : "Reference rate · Enter amount for live router quote"}
@@ -537,7 +537,7 @@ export function TradeTab({
                 <p className="mt-2 text-xs text-fgMuted">
                   {directPool
                     ? "Loading live pool reserves from TEIZA NEXA RPC…"
-                    : `No direct pool between ${tokenIn} and ${tokenOut}. ProcureXRouter atomically routes through MYRC pools in one transaction.`}
+                    : `No direct pool between ${tokenIn} and ${tokenOut}. SwiezRouter atomically routes through MYRC pools in one transaction.`}
                 </p>
               )}
             </div>

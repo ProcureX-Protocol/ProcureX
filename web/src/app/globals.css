@@ -184,7 +184,7 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
-@keyframes procurex-marquee {
+@keyframes swiez-marquee {
   0% {
     transform: translateX(0);
   }
@@ -196,7 +196,7 @@ input[type="number"] {
 .animate-marquee {
   display: flex;
   width: max-content;
-  animation: procurex-marquee 38s linear infinite;
+  animation: swiez-marquee 38s linear infinite;
 }
 
 .animate-marquee:hover {

@@ -7,14 +7,14 @@ import { fmtCompactUsd, shortAddr } from "@/lib/format";
 import {
   computeUserTier,
   todayIsoDate,
-  type ProcureXUserState,
+  type SwiezUserState,
 } from "@/lib/store";
 import { type LeaderboardEntry } from "@/lib/teiza";
 
 interface PointsTabProps {
   address: string | null;
   onTeizaChain: boolean;
-  userState: ProcureXUserState;
+  userState: SwiezUserState;
   pendingReferrer?: string;
   txPending?: boolean;
   onCheckIn: () => void;
@@ -83,13 +83,13 @@ export function PointsTab({
       {
         id: "checkin",
         title: "Daily on-chain streak check-in",
-        subtitle: "Recorded on ProcureXPioneer.checkIn()",
+        subtitle: "Recorded on SwiezPioneer.checkIn()",
         tag: "+150 PTS / day",
         done: checkedInToday,
       },
       {
         id: "swap",
-        title: "Execute a swap via ProcureXRouter",
+        title: "Execute a swap via SwiezRouter",
         subtitle: "Router-gated points up to +500 PTS per day",
         tag: "Up to +500 / day",
         done: userState.swapsCount > 0,
@@ -170,7 +170,7 @@ export function PointsTab({
       <div className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight text-fg">Pioneer Season 1</h1>
         <p className="text-[13px] text-fgSecondary">
-          All points, streaks, and referral bindings are verified directly on ProcureXPioneer.
+          All points, streaks, and referral bindings are verified directly on SwiezPioneer.
         </p>
       </div>
 

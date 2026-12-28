@@ -10,7 +10,7 @@ const BAYER_4X4 = [
   15, 7, 13, 5,
 ];
 
-interface ProcureXDitherCanvasProps {
+interface SwiezDitherCanvasProps {
   variant?: "hero" | "band";
   tone?: "mono" | "gold";
   interactive?: boolean;
@@ -25,12 +25,12 @@ function clamp01(v: number): number {
  * Procedural 4x4 Bayer ordered dithered orbital liquidity topography.
  * Supports monochrome or warm gold blending, with optional pointer spotlight.
  */
-export function ProcureXDitherCanvas({
+export function SwiezDitherCanvas({
   variant = "hero",
   tone = "mono",
   interactive = true,
   className = "",
-}: ProcureXDitherCanvasProps) {
+}: SwiezDitherCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {

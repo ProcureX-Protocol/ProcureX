@@ -1,10 +1,10 @@
 import { Suspense } from "react";
-import { ProcureXApp } from "@/components/ProcureXApp";
+import { SwiezApp } from "@/components/SwiezApp";
 
 export default function AppPage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-canvas" />}>
-      <ProcureXApp initialTab="explore" />
+      <SwiezApp initialTab="explore" />
     </Suspense>
   );
 }

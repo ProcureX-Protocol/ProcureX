@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 
-const THEME_KEY = "procurex-theme";
+const THEME_KEY = "swiez-theme";
 
 export function useTheme() {
   const [theme, setTheme] = useState<"dark" | "light">("dark");

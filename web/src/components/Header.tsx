@@ -5,7 +5,7 @@ import { fmtCompactUsd, fmtNum, shortAddr } from "@/lib/format";
 import type { LiveLaunchItem, LiveProtocolMetrics } from "@/lib/onchain";
 import { LIQUIDITY_POOLS, TEIZA_NEXA_DEVNET, type TokenSymbol } from "@/lib/teiza";
 import type { AppTab } from "./CommandPalette";
-import { ProcureXLogo } from "./ProcureXLogo";
+import { SwiezLogo } from "./SwiezLogo";
 import { useWallet } from "./WalletContext";
 
 interface HeaderProps {
@@ -118,8 +118,8 @@ export function Header({
               onClick={() => onSelectTab("explore")}
               className="flex shrink-0 items-center gap-2 text-left"
             >
-              <ProcureXLogo className="h-5 w-5 text-fg" />
-              <span className="text-[15px] font-semibold tracking-tight text-fg">ProcureX</span>
+              <SwiezLogo className="h-5 w-5 text-fg" />
+              <span className="text-[15px] font-semibold tracking-tight text-fg">Swiez</span>
             </button>
 
             <nav

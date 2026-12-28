@@ -1,12 +1,12 @@
-# ProcureX Smart Contracts (TEIZA NEXA Devnet)
+# Swiez Smart Contracts (TEIZA NEXA Devnet)
 
-Solidity `^0.8.24` contracts for **ProcureX** on **TEIZA NEXA Devnet** (`Chain ID 36854461`).
+Solidity `^0.8.24` contracts for **Swiez** on **TEIZA NEXA Devnet** (`Chain ID 36854461`).
 
 ## Contract Suite
 
-- **Core DEX & Compliance**: `WTTT`, `ProcureXTestToken`, `ComplianceRegistry`, `ProcureXFaucet`, `ProcureXPioneer` V2 (volume-gated multi-recorder points, `requireRealActivityForReferral` anti-Sybil gate), `ProcureXPool` (StableSwap `A=50` and constant product), `ProcureXRouter` V2.1 (volume-gated swap & LP activity hooks).
-- **TWAB Prize Vaults (V2)**: `ProcureXVault` (1:1 principal protected, cumulative TWAB ticket-seconds accumulator, 24h anti-snipe minimum hold window via `isDrawEligible`, Pioneer hook, withdrawals always enabled even when deposits are paused).
-- **V2.9 Multi-Quote Launchpad & Flywheel**: `LaunchToken` (immutable 1M supply), `ProcureXTreasuryAndPrize` V2.9 (50/30/20 MYRC splitter with `buybackAsset` gate, on-chain vault eligibility check, and commit-reveal verifiable draw seeds via `commitDrawSeed` + `drawWeeklyWinnerWithReveal`), `ProcureXPoolFactory` V2.9, `ProcureXGraduatedPool`, `ProcureXLaunchpad` V2.9, and `ProcureXBuyback`.
+- **Core DEX & Compliance**: `WTTT`, `SwiezTestToken`, `ComplianceRegistry`, `SwiezFaucet`, `SwiezPioneer` V2 (volume-gated multi-recorder points, `requireRealActivityForReferral` anti-Sybil gate), `SwiezPool` (StableSwap `A=50` and constant product), `SwiezRouter` V2.1 (volume-gated swap & LP activity hooks).
+- **TWAB Prize Vaults (V2)**: `SwiezVault` (1:1 principal protected, cumulative TWAB ticket-seconds accumulator, 24h anti-snipe minimum hold window via `isDrawEligible`, Pioneer hook, withdrawals always enabled even when deposits are paused).
+- **V2.9 Multi-Quote Launchpad & Flywheel**: `LaunchToken` (immutable 1M supply), `SwiezTreasuryAndPrize` V2.9 (50/30/20 MYRC splitter with `buybackAsset` gate, on-chain vault eligibility check, and commit-reveal verifiable draw seeds via `commitDrawSeed` + `drawWeeklyWinnerWithReveal`), `SwiezPoolFactory` V2.9, `SwiezGraduatedPool`, `SwiezLaunchpad` V2.9, and `SwiezBuyback`.
 - **Shared Security**: `SecurityBase.sol` (`Ownable2Step`, `ReentrancyGuard`, `FullMath`, `SafeTransferLib`).
 
 ## Foundry Tests
@@ -17,7 +17,7 @@ forge build --sizes
 forge test
 ```
 
-Test suites (64 / 64 passing) cover security edge cases, TWAB vaults, commit-reveal draws, anti-Sybil volume-gated points (`ProcureXSecurityTest`), router hops (`ProcureXRouterTest`), launchpad V2.8/V2.9 mechanics (`ProcureXLaunchpadTest`), and fuzz/invariant/stress runs (`ProcureXInvariantTest`).
+Test suites (64 / 64 passing) cover security edge cases, TWAB vaults, commit-reveal draws, anti-Sybil volume-gated points (`SwiezSecurityTest`), router hops (`SwiezRouterTest`), launchpad V2.8/V2.9 mechanics (`SwiezLaunchpadTest`), and fuzz/invariant/stress runs (`SwiezInvariantTest`).
 
 ## Deployment
 
@@ -40,7 +40,7 @@ Both scripts record addresses in `deployments/teiza-devnet.json` and sync `d:\te
 
 ## Automated Buyback & Fee Split Keeper
 
-`script/keeper-buyback.mjs` calls `ProcureXTreasuryAndPrize.distribute(MYRC)` and `ProcureXBuyback.executeBuyback(...)` using Foundry's `cast` CLI. Schedule it hourly via cron or GitHub Actions with a dedicated low-balance gas wallet:
+`script/keeper-buyback.mjs` calls `SwiezTreasuryAndPrize.distribute(MYRC)` and `SwiezBuyback.executeBuyback(...)` using Foundry's `cast` CLI. Schedule it hourly via cron or GitHub Actions with a dedicated low-balance gas wallet:
 
 ```powershell
 $env:RPC_URL = "https://rpc.devnet.teiza.com"
@@ -77,11 +77,11 @@ $env:DRY_RUN = "1"
 node .\script\weekly-prize-draw.mjs
 ```
 
-Set `DRY_RUN=0` and `PRIVATE_KEY` (the `ProcureXTreasuryAndPrize` owner) to broadcast live draws.
+Set `DRY_RUN=0` and `PRIVATE_KEY` (the `SwiezTreasuryAndPrize` owner) to broadcast live draws.
 
 ## Mainnet Deployment & Safe Multisig Handover
 
-`script/DeployMainnet.s.sol` deploys the clean V2.9 production suite (no test tokens, no faucet, `ComplianceRegistry(false)` strict mode, `ProcureXRouter` V2.1 with volume-gated hooks, `ProcureXPioneer` V2 with `requireRealActivityForReferral = true`) and initiates `Ownable2Step` `transferOwnership(SAFE_MULTISIG)` on every contract.
+`script/DeployMainnet.s.sol` deploys the clean V2.9 production suite (no test tokens, no faucet, `ComplianceRegistry(false)` strict mode, `SwiezRouter` V2.1 with volume-gated hooks, `SwiezPioneer` V2 with `requireRealActivityForReferral = true`) and initiates `Ownable2Step` `transferOwnership(SAFE_MULTISIG)` on every contract.
 
 Required env vars: `PRIVATE_KEY`, `SAFE_MULTISIG`, `KEEPER_WALLET`, `MAINNET_MYRC`, `MAINNET_USDC`, `MAINNET_USDT`, `MAINNET_TEIZA` (optional: `MAINNET_WTTT`, `MAINNET_SUKUK`, `MAINNET_XAUM`, `MAINNET_CHAIN_ID`, `MAINNET_RPC_URL`).
 

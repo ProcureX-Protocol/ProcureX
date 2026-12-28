@@ -1026,7 +1026,7 @@ async function ensureAllowance(
 
 export async function claimOnChainFaucet(provider: unknown, account: string): Promise<string> {
   const faucet = ONCHAIN_ADDRESSES.faucet;
-  if (!faucet) throw new Error("ProcureXFaucet not configured.");
+  if (!faucet) throw new Error("SwiezFaucet not configured.");
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
@@ -1047,7 +1047,7 @@ export async function executeOnChainSwap(
   slippageBps = 50
 ): Promise<{ hash: string; path: TokenSymbol[] }> {
   const router = ONCHAIN_ADDRESSES.router;
-  if (!router) throw new Error("ProcureXRouter not configured.");
+  if (!router) throw new Error("SwiezRouter not configured.");
   const path = findSwapPath(tokenIn, tokenOut);
   if (!path) throw new Error(`No live route for ${tokenIn} → ${tokenOut}.`);
 
@@ -1211,7 +1211,7 @@ export async function executeOnChainVaultWithdraw(
 
 export async function executeOnChainCheckIn(provider: unknown, account: string): Promise<string> {
   const pioneerAddr = ONCHAIN_ADDRESSES.pioneer;
-  if (!pioneerAddr) throw new Error("ProcureXPioneer contract not configured.");
+  if (!pioneerAddr) throw new Error("SwiezPioneer contract not configured.");
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
@@ -1229,7 +1229,7 @@ export async function executeOnChainBindReferral(
   referrer: string
 ): Promise<string> {
   const pioneerAddr = ONCHAIN_ADDRESSES.pioneer;
-  if (!pioneerAddr) throw new Error("ProcureXPioneer contract not configured.");
+  if (!pioneerAddr) throw new Error("SwiezPioneer contract not configured.");
   if (!isAddress(referrer)) throw new Error("Invalid referrer address.");
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
@@ -2147,7 +2147,7 @@ export async function executeLaunchCreateV2(
   const qAddr = quoteConfig?.address ?? ONCHAIN_ADDRESSES.tokens.MYRC;
   const qDec = quoteConfig?.decimals ?? 18;
   const feeNum = quoteConfig?.launchFee ?? 25;
-  if (!lp || !qAddr) throw new Error("ProcureXLaunchpad not configured.");
+  if (!lp || !qAddr) throw new Error("SwiezLaunchpad not configured.");
   const rec = isAddress(feeRecipient) ? (feeRecipient as Address) : (account as Address);
   const initWei = initialBuyQuote > 0 ? parseAmountFloor(initialBuyQuote, qDec) : 0n;
   const feeWei = parseUnits(feeNum.toFixed(Math.min(qDec, 6)), qDec);
@@ -2181,7 +2181,7 @@ export async function executeLaunchInstantV3(
   const qAddr = quoteConfig?.address ?? ONCHAIN_ADDRESSES.tokens.MYRC;
   const qDec = quoteConfig?.decimals ?? 18;
   const feeNum = quoteConfig?.launchFee ?? 25;
-  if (!lp || !qAddr) throw new Error("ProcureXLaunchpad not configured.");
+  if (!lp || !qAddr) throw new Error("SwiezLaunchpad not configured.");
   const rec = isAddress(feeRecipient) ? (feeRecipient as Address) : (account as Address);
   const liqWei = parseAmountFloor(initialQuoteLiquidity, qDec);
   const feeWei = parseUnits(feeNum.toFixed(Math.min(qDec, 6)), qDec);
@@ -2206,7 +2206,7 @@ export async function executeLaunchBuy(
   slippageBps = 100
 ): Promise<string> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  if (!lp || !item.quoteToken) throw new Error("ProcureXLaunchpad not configured.");
+  if (!lp || !item.quoteToken) throw new Error("SwiezLaunchpad not configured.");
   const keepBps = BigInt(Math.max(8000, Math.min(9990, 10_000 - Math.round(slippageBps))));
   const inWei = parseAmountFloor(quoteIn, item.quoteDecimals);
   if (inWei === 0n) throw new Error("Amount too small.");
@@ -2465,7 +2465,7 @@ export async function executeLaunchSell(
   slippageBps = 100
 ): Promise<string> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  if (!lp) throw new Error("ProcureXLaunchpad not configured.");
+  if (!lp) throw new Error("SwiezLaunchpad not configured.");
   const keepBps = BigInt(Math.max(8000, Math.min(9990, 10_000 - Math.round(slippageBps))));
   const inWei = parseAmountFloor(tokensIn, 18);
   if (inWei === 0n) throw new Error("Trade size too small.");
@@ -2515,7 +2515,7 @@ export async function executeClaimCurveCreatorFees(
   account: string
 ): Promise<string> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  if (!lp) throw new Error("ProcureXLaunchpad not configured.");
+  if (!lp) throw new Error("SwiezLaunchpad not configured.");
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
@@ -2533,7 +2533,7 @@ export async function executeClaimCreatorFeesFor(
   quoteToken: Address
 ): Promise<string> {
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  if (!lp) throw new Error("ProcureXLaunchpad not configured.");
+  if (!lp) throw new Error("SwiezLaunchpad not configured.");
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
@@ -2581,7 +2581,7 @@ export async function executeUpdateCreatorFeeRecipient(
     return hash;
   }
   const lp = ONCHAIN_ADDRESSES.launchpad;
-  if (!lp) throw new Error("ProcureXLaunchpad not configured.");
+  if (!lp) throw new Error("SwiezLaunchpad not configured.");
   const hash = await walletClient.writeContract({
     account: account as Address,
     address: lp,
@@ -2819,7 +2819,7 @@ export async function executeDistributeMyrc(
 ): Promise<string> {
   const tp = ONCHAIN_ADDRESSES.treasuryPrize;
   const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  if (!tp || !myrcAddr) throw new Error("ProcureXTreasuryAndPrize not configured.");
+  if (!tp || !myrcAddr) throw new Error("SwiezTreasuryAndPrize not configured.");
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
@@ -2842,7 +2842,7 @@ export async function executeOnChainBuyback(
   const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
   const teizaAddr = ONCHAIN_ADDRESSES.tokens.TEIZA;
   if (!bb || !router || !myrcAddr || !teizaAddr) {
-    throw new Error("ProcureXBuyback not configured.");
+    throw new Error("SwiezBuyback not configured.");
   }
   const myrcWei = parseAmountFloor(myrcAmount, 18);
   if (myrcWei === 0n) throw new Error("Buyback amount too small.");

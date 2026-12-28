@@ -65,8 +65,8 @@ interface WalletContextValue {
   getProvider: () => Eip1193Provider | null;
 }
 
-const WATCH_KEY = "procurex-watch-v1";
-const CONNECTED_KEY = "procurex-wallet-connected-v1";
+const WATCH_KEY = "swiez-watch-v1";
+const CONNECTED_KEY = "swiez-wallet-connected-v1";
 const WalletContext = createContext<WalletContextValue | null>(null);
 
 export function WalletProvider({ children }: { children: ReactNode }) {

@@ -11,7 +11,7 @@ export default function GlobalError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("ProcureX route error:", error);
+    console.error("Swiez route error:", error);
   }, [error]);
 
   return (

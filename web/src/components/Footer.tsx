@@ -2,8 +2,8 @@
 
 import { TEIZA_NEXA_DEVNET } from "@/lib/teiza";
 import type { AppTab } from "./CommandPalette";
-import { ProcureXDitherCanvas } from "./ProcureXDitherCanvas";
-import { ProcureXLogo } from "./ProcureXLogo";
+import { SwiezDitherCanvas } from "./SwiezDitherCanvas";
+import { SwiezLogo } from "./SwiezLogo";
 
 interface FooterProps {
   onSelectTab: (tab: AppTab) => void;
@@ -13,7 +13,7 @@ export function Footer({ onSelectTab }: FooterProps) {
   return (
     <footer className="relative mt-20 overflow-hidden bg-surface">
       <div className="pointer-events-none absolute inset-0 opacity-25">
-        <ProcureXDitherCanvas />
+        <SwiezDitherCanvas />
       </div>
       <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-surface via-surface/85 to-canvas/95" />
 
@@ -25,8 +25,8 @@ export function Footer({ onSelectTab }: FooterProps) {
               onClick={() => onSelectTab("explore")}
               className="flex items-center gap-2.5 text-left"
             >
-              <ProcureXLogo className="h-6 w-6 text-fg" />
-              <span className="text-base font-semibold tracking-tight text-fg">ProcureX</span>
+              <SwiezLogo className="h-6 w-6 text-fg" />
+              <span className="text-base font-semibold tracking-tight text-fg">Swiez</span>
             </button>
 
             <p className="text-[13px] leading-relaxed text-fgSecondary">
@@ -166,7 +166,7 @@ export function Footer({ onSelectTab }: FooterProps) {
         </div>
 
         <div className="mt-12 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-inset/80 px-4 py-3 text-xs text-fgMuted">
-          <span>ProcureX · V2.8 on TEIZA NEXA · Zero custody · Liquidity locked at 0xdead</span>
+          <span>Swiez · V2.9 on TEIZA NEXA · Zero custody · Liquidity locked at 0xdead</span>
           <span>Built for TEIZA</span>
         </div>
       </div>

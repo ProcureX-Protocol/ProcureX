@@ -46,7 +46,7 @@ import {
   todayIsoDate,
   type ActivityRecord,
   type LpPosition,
-  type ProcureXUserState,
+  type SwiezUserState,
   type VaultPosition,
 } from "@/lib/store";
 import {
@@ -79,15 +79,15 @@ const MOBILE_TABS: Array<{ id: AppTab; label: string; icon: typeof ArrowLeftRigh
   { id: "vaults", label: "Vaults", icon: ShieldCheck },
 ];
 
-interface ProcureXAppProps {
+interface SwiezAppProps {
   initialTab?: AppTab;
   initialTokenAddress?: string;
 }
 
-export function ProcureXApp({
+export function SwiezApp({
   initialTab = "explore",
   initialTokenAddress,
-}: ProcureXAppProps = {}) {
+}: SwiezAppProps = {}) {
   const searchParams = useSearchParams();
   const { theme, toggleTheme } = useTheme();
   const { address, onTeizaChain, isWatchOnly, getProvider, switchToTeiza, refreshNetwork, openModal } =
@@ -110,7 +110,7 @@ export function ProcureXApp({
   const [lpSharesMap, setLpSharesMap] = useState<Record<string, bigint>>({});
   const [liveMetrics, setLiveMetrics] = useState<LiveProtocolMetrics | null>(null);
   const [pendingReferrer, setPendingReferrer] = useState<string>("");
-  const [userState, setUserState] = useState<ProcureXUserState>(() => createInitialState(null));
+  const [userState, setUserState] = useState<SwiezUserState>(() => createInitialState(null));
   const launchesRef = useRef<LiveLaunchItem[]>([]);
 
   useEffect(() => {
@@ -201,7 +201,7 @@ export function ProcureXApp({
         }
       }
 
-      const next: ProcureXUserState = {
+      const next: SwiezUserState = {
         ...prev,
         balances: nextBalances,
         lpPositions: nextLpPositions,
@@ -330,7 +330,7 @@ export function ProcureXApp({
   }, []);
 
   const commitState = useCallback(
-    (updater: (prev: ProcureXUserState) => ProcureXUserState) => {
+    (updater: (prev: SwiezUserState) => SwiezUserState) => {
       setUserState((prev) => {
         const next = updater(prev);
         saveUserState(address, next);
@@ -412,7 +412,7 @@ export function ProcureXApp({
         setTxPending(true);
         const provider = await ensureReadyProvider();
         if (!provider || !address) return;
-        pushToast(`Routing ${routePath.join(" → ")} via ProcureXRouter…`, "mono");
+        pushToast(`Routing ${routePath.join(" → ")} via SwiezRouter…`, "mono");
         const { hash, path } = await executeOnChainSwap(
           provider,
           address,
@@ -445,7 +445,7 @@ export function ProcureXApp({
             activities: [activity, ...prev.activities].slice(0, 40),
           };
         });
-        pushToast("Swap confirmed via ProcureXRouter", "success");
+        pushToast("Swap confirmed via SwiezRouter", "success");
       } catch (err) {
         pushToast(err instanceof Error ? err.message.slice(0, 80) : "Swap tx failed", "danger");
       } finally {
@@ -697,7 +697,7 @@ export function ProcureXApp({
               id: `ref-${Date.now()}`,
               kind: "checkin" as const,
               title: `Bound referrer ${trimmed.slice(0, 6)}…${trimmed.slice(-4)}`,
-              detail: "Confirmed on ProcureXPioneer",
+              detail: "Confirmed on SwiezPioneer",
               pointsDelta: 0,
               timestamp: new Date().toISOString(),
               txHash: hash,
@@ -724,7 +724,7 @@ export function ProcureXApp({
     const url =
       typeof window !== "undefined"
         ? `${window.location.origin}/?ref=${address}`
-        : `https://procurex.teiza/?ref=${address}`;
+        : `https://swiez.teiza/?ref=${address}`;
     navigator.clipboard?.writeText(url).catch(() => {});
     pushToast("Referral invite link copied", "success");
   }, [address, openModal, pushToast]);
