@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { createPublicClient, http, isAddress, type Address } from "viem";
+import { createPublicClient, http, isAddress, parseAbiItem, type Address } from "viem";
 import { teizaDevnetChain } from "@/lib/onchain";
 import { TEIZA_NEXA_DEVNET } from "@/lib/teiza";
 
@@ -9,6 +9,21 @@ const client = createPublicClient({
   chain: teizaDevnetChain,
   transport: http(TEIZA_NEXA_DEVNET.rpcUrl),
 });
+
+const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
+
+const CHECKED_IN_EVENT = parseAbiItem(
+  "event CheckedIn(address indexed user, uint64 streakDays, uint256 pointsAwarded)"
+);
+const SWAP_POINTS_EVENT = parseAbiItem(
+  "event SwapPointsAwarded(address indexed user, uint256 pointsAwarded)"
+);
+const MULTI_HOP_SWAPPED_EVENT = parseAbiItem(
+  "event MultiHopSwapped(address indexed trader, address indexed recipient, address indexed tokenIn, address tokenOut, uint256 amountIn, uint256 amountOut, uint256 hops)"
+);
+const TEST_PACK_CLAIMED_EVENT = parseAbiItem(
+  "event TestPackClaimed(address indexed user, uint256 timestamp)"
+);
 
 const PIONEER_ABI = [
   {
@@ -46,42 +61,60 @@ export async function GET() {
 
   try {
     const head = await client.getBlockNumber();
-    const lookback = 25_000n;
-    const fromBlock = head > lookback ? head - lookback : 0n;
+    const totalLookback = 100_000n;
+    const chunkSize = 25_000n;
+    const startBlock = head > totalLookback ? head - totalLookback : 0n;
+
+    const ranges: Array<{ fromBlock: bigint; toBlock: bigint }> = [];
+    for (let from = startBlock; from <= head; from += chunkSize) {
+      const to = from + chunkSize - 1n < head ? from + chunkSize - 1n : head;
+      ranges.push({ fromBlock: from, toBlock: to });
+    }
 
     const discovered = new Set<Address>();
     let swaps = 0;
     let checkIns = 0;
     let faucetClaims = 0;
 
-    async function scanLogs(target: string | undefined, bucket: "swap" | "checkin" | "faucet") {
+    async function scanEventChunks(
+      target: string | undefined,
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      event: any,
+      bucket: "swap" | "checkin" | "faucet"
+    ) {
       if (!target || !isAddress(target)) return;
-      try {
-        const logs = await client.getLogs({
-          address: target as Address,
-          fromBlock,
-          toBlock: head,
-        });
-        for (const log of logs) {
-          if (bucket === "swap") swaps++;
-          if (bucket === "checkin") checkIns++;
-          if (bucket === "faucet") faucetClaims++;
-          if (log.topics[1] && log.topics[1].length === 66) {
-            const candidate = `0x${log.topics[1].slice(26)}`;
-            if (isAddress(candidate) && candidate !== "0x0000000000000000000000000000000000000000") {
-              discovered.add(candidate as Address);
+      await Promise.all(
+        ranges.map(async ({ fromBlock, toBlock }) => {
+          try {
+            const logs = await client.getLogs({
+              address: target as Address,
+              event,
+              fromBlock,
+              toBlock,
+            });
+            for (const log of logs) {
+              if (bucket === "swap") swaps++;
+              if (bucket === "checkin") checkIns++;
+              if (bucket === "faucet") faucetClaims++;
+              if (log.topics[1] && log.topics[1].length === 66) {
+                const candidate = `0x${log.topics[1].slice(26)}`;
+                if (isAddress(candidate) && candidate.toLowerCase() !== ZERO_ADDR) {
+                  discovered.add(candidate as Address);
+                }
+              }
             }
+          } catch {
+            // RPC may cap eth_getLogs range on some nodes; fail gracefully
           }
-        }
-      } catch {
-        // RPC may cap eth_getLogs range on some nodes; fail gracefully
-      }
+        })
+      );
     }
 
     await Promise.all([
-      scanLogs(pioneerEnv, "checkin"),
-      scanLogs(routerEnv, "swap"),
-      scanLogs(faucetEnv, "faucet"),
+      scanEventChunks(pioneerEnv, CHECKED_IN_EVENT, "checkin"),
+      scanEventChunks(pioneerEnv, SWAP_POINTS_EVENT, "checkin"),
+      scanEventChunks(routerEnv, MULTI_HOP_SWAPPED_EVENT, "swap"),
+      scanEventChunks(faucetEnv, TEST_PACK_CLAIMED_EVENT, "faucet"),
     ]);
 
     const liveEntries = await Promise.all(

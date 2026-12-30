@@ -83,7 +83,7 @@ export const TEIZA_TOKENS: Record<TokenSymbol, TeizaToken> = {
     symbol: "TEIZA",
     name: "TEIZA Network Token",
     shortLabel: "TZ",
-    description: "Ecosystem coordination token paired across DEX and Launchpad V2.8.",
+    description: "Ecosystem coordination token paired across DEX and Launchpad V2.10.",
     decimals: 18,
     priceUsd: 0.42,
     standard: "ERC-20",
@@ -202,12 +202,12 @@ const RAW_POOLS: Array<Omit<LiquidityPool, "pairLabel">> = [
     category: "ERC-3643",
     feeBps: 10,
     pointsMultiplier: 3.5,
-    stableCurve: true,
+    stableCurve: false,
     complianceMode: "ERC-3643 / SSDID",
     shariahAligned: true,
     description:
       "Permissioned secondary market for tokenized sovereign sukuk settled in MYRC. Transfer-gated via SSDID registry.",
-    reserveRatioNote: "Identity-gated · StableSwap A=50",
+    reserveRatioNote: "Identity-gated · Constant product",
   },
   {
     id: "xaum-myrc",
@@ -324,15 +324,19 @@ export function computeSwapQuote(
   tokenOut: TokenSymbol,
   amountIn: number,
   slippageBps = 50,
-  livePoolTvlUsd?: number
+  livePoolTvlUsd?: number,
+  livePriceInUsd?: number,
+  livePriceOutUsd?: number
 ): SwapQuote | null {
   if (!amountIn || amountIn <= 0 || tokenIn === tokenOut) return null;
   const inMeta = TEIZA_TOKENS[tokenIn];
   const outMeta = TEIZA_TOKENS[tokenOut];
+  const priceIn = livePriceInUsd && livePriceInUsd > 0 ? livePriceInUsd : inMeta.priceUsd;
+  const priceOut = livePriceOutUsd && livePriceOutUsd > 0 ? livePriceOutUsd : outMeta.priceUsd;
   const direct = findDirectPool(tokenIn, tokenOut);
 
   const feeBps = direct ? direct.feeBps : 15;
-  const usdValue = amountIn * inMeta.priceUsd;
+  const usdValue = amountIn * priceIn;
   const feeUsd = (usdValue * feeBps) / 10_000;
 
   const poolDepthUsd = livePoolTvlUsd && livePoolTvlUsd > 0 ? livePoolTvlUsd : 0;
@@ -345,7 +349,7 @@ export function computeSwapQuote(
       : 0;
 
   const netUsd = usdValue * (1 - feeBps / 10_000) * (1 - priceImpactBps / 10_000);
-  const amountOut = netUsd / outMeta.priceUsd;
+  const amountOut = netUsd / priceOut;
   const rate = amountOut / amountIn;
   const inverseRate = amountIn / Math.max(amountOut, 1e-12);
 

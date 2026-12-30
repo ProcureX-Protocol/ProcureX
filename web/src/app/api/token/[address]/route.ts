@@ -139,7 +139,23 @@ export async function GET(
     const qDec = qMeta.decimals;
     const myrcUsd = qMeta.priceUsd;
 
-    const fromBlock = head > 25_000n ? head - 25_000n : 0n;
+    const totalLookback = 100_000n;
+    const chunkSize = 25_000n;
+    const startBlock = head > totalLookback ? head - totalLookback : 0n;
+    const ranges: Array<{ fromBlock: bigint; toBlock: bigint }> = [];
+    for (let from = startBlock; from <= head; from += chunkSize) {
+      const to = from + chunkSize - 1n < head ? from + chunkSize - 1n : head;
+      ranges.push({ fromBlock: from, toBlock: to });
+    }
+
+    async function getLogsChunked<T>(
+      fetcher: (fromBlock: bigint, toBlock: bigint) => Promise<T[]>
+    ): Promise<T[]> {
+      const settled = await Promise.all(
+        ranges.map((r) => fetcher(r.fromBlock, r.toBlock).catch(() => [] as T[]))
+      );
+      return settled.flat();
+    }
     const poolAddr =
       info.graduated && info.graduatedPool && info.graduatedPool.toLowerCase() !== ZERO_ADDR
         ? info.graduatedPool
@@ -177,13 +193,15 @@ export async function GET(
     await Promise.all([
       (async () => {
         try {
-          const logs = await client.getLogs({
-            address: lpAddr,
-            event: CURVE_BOUGHT_EVENT,
-            args: { token: tokenAddr },
-            fromBlock,
-            toBlock: head,
-          });
+          const logs = await getLogsChunked((fromBlock, toBlock) =>
+            client.getLogs({
+              address: lpAddr,
+              event: CURVE_BOUGHT_EVENT,
+              args: { token: tokenAddr },
+              fromBlock,
+              toBlock,
+            })
+          );
           for (const l of logs) {
             const myrcAmt = Number(formatUnits(l.args.myrcIn ?? 0n, qDec));
             const tokAmt = Number(formatUnits(l.args.tokensOut ?? 0n, 18));
@@ -219,13 +237,15 @@ export async function GET(
       })(),
       (async () => {
         try {
-          const logs = await client.getLogs({
-            address: lpAddr,
-            event: CURVE_SOLD_EVENT,
-            args: { token: tokenAddr },
-            fromBlock,
-            toBlock: head,
-          });
+          const logs = await getLogsChunked((fromBlock, toBlock) =>
+            client.getLogs({
+              address: lpAddr,
+              event: CURVE_SOLD_EVENT,
+              args: { token: tokenAddr },
+              fromBlock,
+              toBlock,
+            })
+          );
           for (const l of logs) {
             const tokAmt = Number(formatUnits(l.args.tokensIn ?? 0n, 18));
             const myrcAmt = Number(formatUnits(l.args.myrcOut ?? 0n, qDec));
@@ -261,13 +281,15 @@ export async function GET(
       })(),
       (async () => {
         try {
-          const logs = await client.getLogs({
-            address: lpAddr,
-            event: TOKEN_GRADUATED_EVENT,
-            args: { token: tokenAddr },
-            fromBlock,
-            toBlock: head,
-          });
+          const logs = await getLogsChunked((fromBlock, toBlock) =>
+            client.getLogs({
+              address: lpAddr,
+              event: TOKEN_GRADUATED_EVENT,
+              args: { token: tokenAddr },
+              fromBlock,
+              toBlock,
+            })
+          );
           for (const l of logs) {
             const ts = await blockTs(l.blockNumber);
             feeEvents.push({
@@ -283,12 +305,14 @@ export async function GET(
       })(),
       (async () => {
         try {
-          const logs = await client.getLogs({
-            address: tokenAddr,
-            event: TRANSFER_EVENT,
-            fromBlock,
-            toBlock: head,
-          });
+          const logs = await getLogsChunked((fromBlock, toBlock) =>
+            client.getLogs({
+              address: tokenAddr,
+              event: TRANSFER_EVENT,
+              fromBlock,
+              toBlock,
+            })
+          );
           for (const l of logs) {
             if (l.args.from && l.args.from !== ZERO_ADDR) discoveredWallets.add(l.args.from);
             if (l.args.to && l.args.to !== ZERO_ADDR) discoveredWallets.add(l.args.to);
@@ -297,13 +321,15 @@ export async function GET(
       })(),
       (async () => {
         try {
-          const logs = await client.getLogs({
-            address: lpAddr,
-            event: CREATOR_CLAIMED_BY_TOKEN_EVENT,
-            args: { quoteToken: info.quoteToken },
-            fromBlock,
-            toBlock: head,
-          });
+          const logs = await getLogsChunked((fromBlock, toBlock) =>
+            client.getLogs({
+              address: lpAddr,
+              event: CREATOR_CLAIMED_BY_TOKEN_EVENT,
+              args: { recipient: info.creatorFeeRecipient, quoteToken: info.quoteToken },
+              fromBlock,
+              toBlock,
+            })
+          );
           for (const l of logs) {
             const amt = Number(formatUnits(l.args.amount ?? 0n, qDec));
             const ts = await blockTs(l.blockNumber);
@@ -322,12 +348,14 @@ export async function GET(
         ? [
             (async () => {
               try {
-                const logs = await client.getLogs({
-                  address: poolAddr,
-                  event: POOL_SWAPPED_EVENT,
-                  fromBlock,
-                  toBlock: head,
-                });
+                const logs = await getLogsChunked((fromBlock, toBlock) =>
+                  client.getLogs({
+                    address: poolAddr,
+                    event: POOL_SWAPPED_EVENT,
+                    fromBlock,
+                    toBlock,
+                  })
+                );
                 for (const l of logs) {
                   const isBuy = (l.args.tokenIn ?? ZERO_ADDR).toLowerCase() !== tokenAddr.toLowerCase();
                   const amtIn = Number(formatUnits(l.args.amountIn ?? 0n, isBuy ? qDec : 18));
@@ -367,12 +395,14 @@ export async function GET(
             })(),
             (async () => {
               try {
-                const logs = await client.getLogs({
-                  address: poolAddr,
-                  event: CREATOR_CLAIMED_EVENT,
-                  fromBlock,
-                  toBlock: head,
-                });
+                const logs = await getLogsChunked((fromBlock, toBlock) =>
+                  client.getLogs({
+                    address: poolAddr,
+                    event: CREATOR_CLAIMED_EVENT,
+                    fromBlock,
+                    toBlock,
+                  })
+                );
                 for (const l of logs) {
                   const ts = await blockTs(l.blockNumber);
                   const claimedAmt = Number(formatUnits(l.args.amountMyrc ?? 0n, qDec));

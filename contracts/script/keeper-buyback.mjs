@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * ProcureX Automated Revenue Split & TWAP Buyback Keeper (V2.9 Multi-Quote)
+ * Swiez Automated Revenue Split & TWAP Buyback Keeper (V2.9 Multi-Quote)
  * ---------------------------------------------------------------------------
  * Runs via cron or GitHub Actions (e.g., hourly: `0 * * * *`).
  * Uses Foundry's `cast` CLI so no extra npm packages are required.
@@ -8,14 +8,15 @@
  * Required environment variables (NEVER hardcode secrets in this file):
  *   RPC_URL         TEIZA RPC endpoint (e.g. https://rpc.devnet.teiza.com)
  *   PRIVATE_KEY     Dedicated low-balance keeper wallet (pays gas only)
- *   TREASURY_PRIZE  ProcureXTreasuryAndPrize address
- *   BUYBACK         ProcureXBuyback address
- *   ROUTER          ProcureXRouter address
+ *   TREASURY_PRIZE  SwiezTreasuryAndPrize address
+ *   BUYBACK         SwiezBuyback address
+ *   ROUTER          SwiezRouter address
  *   MYRC            MYRC token address (canonical buybackAsset)
  *   TEIZA           TEIZA token address
  *
  * Optional:
- *   LAUNCHPAD           ProcureXLaunchpad V2.9 address (auto-discovers all quote tokens)
+ *   POOLS               Comma-separated core SwiezPool addresses to sweep protocol fees from
+ *   LAUNCHPAD           SwiezLaunchpad V2.9/V2.10 address (auto-discovers quote tokens & graduated pools)
  *   EXTRA_QUOTE_TOKENS  Comma-separated additional quote token addresses to distribute
  *   SLIPPAGE_BPS        Default 300 (3.00%)
  *   DRY_RUN             Set "1" to log actions without broadcasting
@@ -31,6 +32,7 @@ const {
   ROUTER,
   MYRC,
   TEIZA,
+  POOLS = "",
   LAUNCHPAD,
   EXTRA_QUOTE_TOKENS = "",
   SLIPPAGE_BPS = "300",
@@ -113,9 +115,77 @@ function collectQuoteTokens() {
   return list;
 }
 
+function collectGraduatedPools() {
+  const seen = new Set();
+  const list = [];
+  if (!LAUNCHPAD || !/^0x[a-fA-F0-9]{40}$/.test(LAUNCHPAD.trim())) return list;
+  const lpAddr = LAUNCHPAD.trim();
+  const zeroAddr = "0x0000000000000000000000000000000000000000";
+
+  for (let i = 0; i < 100; i++) {
+    let tokenAddr;
+    try {
+      tokenAddr = castCall(lpAddr, "allLaunches(uint256)(address)", String(i));
+    } catch {
+      break;
+    }
+    if (!/^0x[a-fA-F0-9]{40}$/.test(tokenAddr) || tokenAddr.toLowerCase() === zeroAddr) break;
+    try {
+      const poolAddr = castCall(
+        lpAddr,
+        "getLaunch(address)((address,address,address,address,string,string,string,uint256,uint256,uint256,uint256,uint256,bool,bool,bool,address,uint64))",
+        tokenAddr
+      );
+      const matches = poolAddr.match(/0x[a-fA-F0-9]{40}/g) || [];
+      const gradPool = matches[matches.length - 1];
+      if (gradPool && gradPool.toLowerCase() !== zeroAddr && !seen.has(gradPool.toLowerCase())) {
+        seen.add(gradPool.toLowerCase());
+        list.push(gradPool);
+      }
+    } catch {
+      // skip single launch lookup error
+    }
+  }
+  return list;
+}
+
+function sweepCorePools() {
+  const rawPools = POOLS.split(",").map((s) => s.trim()).filter((s) => /^0x[a-fA-F0-9]{40}$/.test(s));
+  for (const poolAddr of rawPools) {
+    try {
+      const feesA = parseUint(castCall(poolAddr, "protocolFeesA()(uint256)"));
+      const feesB = parseUint(castCall(poolAddr, "protocolFeesB()(uint256)"));
+      if (feesA > 0n || feesB > 0n) {
+        console.log(`Sweeping core pool fees ${poolAddr} (A=${feesA.toString()}, B=${feesB.toString()})...`);
+        castSend(poolAddr, "collectProtocolFees()");
+      }
+    } catch (err) {
+      console.warn(`Warning: failed checking core pool ${poolAddr}: ${err.message}`);
+    }
+  }
+}
+
+function sweepGraduatedPools() {
+  for (const poolAddr of collectGraduatedPools()) {
+    try {
+      const feesM = parseUint(castCall(poolAddr, "protocolFeesMyrc()(uint256)"));
+      if (feesM > 0n) {
+        console.log(`Sweeping graduated pool fees ${poolAddr} (${feesM.toString()} wei)...`);
+        castSend(poolAddr, "collectProtocolFees()");
+      }
+    } catch (err) {
+      console.warn(`Warning: failed checking graduated pool ${poolAddr}: ${err.message}`);
+    }
+  }
+}
+
 async function main() {
   const now = BigInt(Math.floor(Date.now() / 1000));
   const deadline = now + 15n * 60n;
+
+  // Step 0: Collect accrued protocol fees from core & graduated pools into TreasuryAndPrize
+  sweepCorePools();
+  sweepGraduatedPools();
 
   // Step 1: Distribute pending fees for MYRC (50/30/20) and every non-MYRC quote token (70/30/0)
   const quoteTokens = collectQuoteTokens();
@@ -136,15 +206,27 @@ async function main() {
     }
   }
 
-  // Step 2: Execute TWAP Buyback & Burn if cooldown elapsed & MYRC vault funded
+  // Step 2: Execute TWAP Buyback & Burn if cooldown elapsed & MYRC vault >= minMyrcPerBuyback
   const bbBal = parseUint(castCall(MYRC, "balanceOf(address)(uint256)", BUYBACK));
   const maxPer = parseUint(castCall(BUYBACK, "maxMyrcPerBuyback()(uint256)"));
+  let minPer = 10_000_000_000_000_000_000n; // 10 ether fallback
+  try {
+    minPer = parseUint(castCall(BUYBACK, "minMyrcPerBuyback()(uint256)"));
+  } catch {
+    // older buyback deployment fallback
+  }
   const lastAt = parseUint(castCall(BUYBACK, "lastBuybackAt()(uint256)"));
   const minInterval = parseUint(castCall(BUYBACK, "minInterval()(uint256)"));
   const readyAt = lastAt + minInterval;
 
   if (bbBal === 0n) {
     console.log("Buyback vault MYRC balance is 0.");
+    return;
+  }
+  if (bbBal < minPer) {
+    console.log(
+      `Buyback vault MYRC balance (${bbBal.toString()} wei) is below minMyrcPerBuyback (${minPer.toString()} wei); skipping.`
+    );
     return;
   }
   if (now < readyAt) {

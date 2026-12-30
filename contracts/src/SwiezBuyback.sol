@@ -13,11 +13,11 @@ interface IBuybackRouter {
     ) external returns (uint256 amountOut);
 }
 
-/// @title ProcureXBuyback
+/// @title SwiezBuyback
 /// @notice Pons-style MEV-protected TWAP buyback & burn engine.
-///         Uses MYRC balance held by this contract to buy back the target token via ProcureXRouter
+///         Uses MYRC balance held by this contract to buy back the target token via SwiezRouter
 ///         and burn 100% permanently to 0xdead (rate-limited by cooldown + per-call MEV cap).
-contract ProcureXBuyback is Ownable2Step, ReentrancyGuard {
+contract SwiezBuyback is Ownable2Step, ReentrancyGuard {
     address public immutable router;
     address public immutable myrc;
     address public buybackToken;

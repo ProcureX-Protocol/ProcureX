@@ -4,13 +4,13 @@ pragma solidity ^0.8.24;
 import {IComplianceRegistry} from "./ComplianceRegistry.sol";
 import {FullMath, Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol";
 
-/// @title ProcureXGraduatedPool
+/// @title SwiezGraduatedPool
 /// @notice V2.8 multi-quote constant-product pool with a strict QUOTE-ONLY fee hook.
 ///         - Creators earn 70% of swap fees strictly in the paired quote asset (MYRC, USDC, TEIZA, RWA, or Stock)
-///         - Protocol earns 30% of swap fees in the quote asset -> ProcureXTreasuryAndPrize
+///         - Protocol earns 30% of swap fees in the quote asset -> SwiezTreasuryAndPrize
 ///         - Optional ERC-3643 / SSDID compliance gating for regulated RWA and tokenized stock pairings
 ///         - 100% of initial LP shares permanently locked at 0xdead on graduation / V3 instant launch
-contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
+contract SwiezGraduatedPool is Ownable2Step, ReentrancyGuard {
     address public immutable token;
     address public immutable myrc; // quote asset (kept named `myrc` for ABI backward compatibility)
     address public creatorFeeRecipient;
@@ -315,7 +315,6 @@ contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
         require(recipient != address(0), "ZERO_RECIPIENT");
         require(shareAmount > 0, "ZERO_AMOUNT");
         require(shares[msg.sender] >= shareAmount, "INSUFFICIENT_SHARES");
-        _requireCompliant(msg.sender);
         _requireCompliant(recipient);
 
         amtT = FullMath.mulDiv(shareAmount, reserveToken, totalShares);
@@ -343,7 +342,7 @@ contract ProcureXGraduatedPool is Ownable2Step, ReentrancyGuard {
         emit CreatorFeesClaimed(creatorFeeRecipient, amt);
     }
 
-    /// @notice Sweeps protocol's 30% MYRC fee share to ProcureXTreasuryAndPrize (60/40 split).
+    /// @notice Sweeps protocol's 30% MYRC fee share to SwiezTreasuryAndPrize (60/40 split).
     function collectProtocolFees() external nonReentrant returns (uint256 amt) {
         amt = protocolFeesMyrc;
         require(amt > 0, "NO_FEES");

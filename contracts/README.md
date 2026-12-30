@@ -4,9 +4,9 @@ Solidity `^0.8.24` contracts for **Swiez** on **TEIZA NEXA Devnet** (`Chain ID 3
 
 ## Contract Suite
 
-- **Core DEX & Compliance**: `WTTT`, `SwiezTestToken`, `ComplianceRegistry`, `SwiezFaucet`, `SwiezPioneer` V2 (volume-gated multi-recorder points, `requireRealActivityForReferral` anti-Sybil gate), `SwiezPool` (StableSwap `A=50` and constant product), `SwiezRouter` V2.1 (volume-gated swap & LP activity hooks).
-- **TWAB Prize Vaults (V2)**: `SwiezVault` (1:1 principal protected, cumulative TWAB ticket-seconds accumulator, 24h anti-snipe minimum hold window via `isDrawEligible`, Pioneer hook, withdrawals always enabled even when deposits are paused).
-- **V2.9 Multi-Quote Launchpad & Flywheel**: `LaunchToken` (immutable 1M supply), `SwiezTreasuryAndPrize` V2.9 (50/30/20 MYRC splitter with `buybackAsset` gate, on-chain vault eligibility check, and commit-reveal verifiable draw seeds via `commitDrawSeed` + `drawWeeklyWinnerWithReveal`), `SwiezPoolFactory` V2.9, `SwiezGraduatedPool`, `SwiezLaunchpad` V2.9, and `SwiezBuyback`.
+- **Core DEX & Compliance**: `WTTT`, `SwiezTestToken`, `ComplianceRegistry`, `SwiezFaucet`, `SwiezPioneer` V2.10 (strict volume-gated swap points, `requireRealActivityForReferral` anti-Sybil gate), `SwiezPool` V2.10 (StableSwap `A=50` with bounded `±5%/1h` `setFxScale` and constant product; recovery exits allowed for revoked LPs), `SwiezRouter` V2.10 (`resolveZapPath` compliance checks and `strictVolumeGating`).
+- **TWAB Prize Vaults (V2.10)**: `SwiezVault` (`swMYRC`, `swSUKUK`, `swXAUm`: 1:1 principal protected, per-epoch O(1) TWAB accumulator via `currentEpochTicketSeconds`, amount-weighted anti-snipe `depositedAt`, optional SSDID gating on `deposit()`, unstoppable withdrawals even if paused or revoked).
+- **V2.10 Multi-Quote Launchpad & Flywheel**: `LaunchToken` (immutable 1M supply), `SwiezTreasuryAndPrize` V2.10 (50/30/20 MYRC splitter with `buybackAsset` gate, strict commit-reveal draws via `commitDrawSeed` + `drawWeeklyWinnerWithReveal`, auto `advanceEpoch()`), `SwiezPoolFactory`, `SwiezGraduatedPool`, `SwiezLaunchpad` V2.10 (`23,617 B`, `+959 B` EIP-170 margin), and `SwiezBuyback`.
 - **Shared Security**: `SecurityBase.sol` (`Ownable2Step`, `ReentrancyGuard`, `FullMath`, `SafeTransferLib`).
 
 ## Foundry Tests
@@ -17,7 +17,7 @@ forge build --sizes
 forge test
 ```
 
-Test suites (64 / 64 passing) cover security edge cases, TWAB vaults, commit-reveal draws, anti-Sybil volume-gated points (`SwiezSecurityTest`), router hops (`SwiezRouterTest`), launchpad V2.8/V2.9 mechanics (`SwiezLaunchpadTest`), and fuzz/invariant/stress runs (`SwiezInvariantTest`).
+Test suites (71 / 71 passing) cover security edge cases, per-epoch TWAB vaults, weighted anti-snipe, commit-reveal draws, anti-Sybil volume-gated points, bounded FX scale updates, Zap compliance enforcement (`SwiezSecurityTest`), router hops (`SwiezRouterTest`), launchpad V2.10 mechanics (`SwiezLaunchpadTest`), and fuzz/invariant/stress runs (`SwiezInvariantTest`).
 
 ## Deployment
 
@@ -45,12 +45,13 @@ Both scripts record addresses in `deployments/teiza-devnet.json` and sync `d:\te
 ```powershell
 $env:RPC_URL = "https://rpc.devnet.teiza.com"
 $env:PRIVATE_KEY = "0xKEEPER_GAS_WALLET_KEY"
-$env:TREASURY_PRIZE = "0xE4dac5B4a39dB0C1CbeA4750b3734903aa6068e6"
-$env:BUYBACK = "0x5375061A77cF15931aDF6Ec3078138cE61D42E19"
-$env:ROUTER = "0xD496f6FF5244c48940CFb32DAde0B57E657f6f3c"
-$env:LAUNCHPAD = "0x7891F8592BAfA17f2480b55EbF0f610a56f35a2c"
+$env:TREASURY_PRIZE = "0x95dA7E8F38D1b096F3251A57b2955be13cf9e5d5"
+$env:BUYBACK = "0x3D1058e3A8A909B1c349740fe7943CC0c2985B51"
+$env:ROUTER = "0x8B526AA533e77658b3A57c2bE1F2501cd58373fa"
+$env:LAUNCHPAD = "0xeC6f78Ca88629dAE99e9Ad4d7c3893905ec87be1"
 $env:MYRC = "0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e"
-$env:TEIZA = "0x9b4C84BB733764d087c8E8380619C3d85c87eD8b"
+$env:TEIZA = "0x7Bd811f905f9F366c2fc07253f5914539975118f"
+$env:POOLS = "0x4c5A7aac50F87A0fADa57133f7709076b11a87D6,0x88f25F638Bd8ca74A7262BE3Be4b656D684F1516,0x1AbDCaFcDFF4b978E6F450ed18176662986E853e,0xAC22B564345f78edfFb7Cd8283eA4d5685B9056f,0xe643179c53920Ce3bcE1760A4562fbB870A64064,0xe2bCe83A65E38e4d4c855ECb9358670Dd2A62D4D"
 $env:DRY_RUN = "1"
 node .\script\keeper-buyback.mjs
 ```
@@ -70,8 +71,8 @@ Set `DRY_RUN=0` to broadcast live keeper transactions (when `DRY_RUN=1`, `PRIVAT
 
 ```powershell
 $env:RPC_URL = "https://rpc.devnet.teiza.com"
-$env:TREASURY_PRIZE = "0xE4dac5B4a39dB0C1CbeA4750b3734903aa6068e6"
-$env:VAULT = "0x5e295024deF7cf3439a5859c794f4258869Eab7a"
+$env:TREASURY_PRIZE = "0x95dA7E8F38D1b096F3251A57b2955be13cf9e5d5"
+$env:VAULT = "0x4f07ed6B67C47169461B5848aebA6cdAe6C4dc68"
 $env:TOKEN = "0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e"
 $env:DRY_RUN = "1"
 node .\script\weekly-prize-draw.mjs
@@ -81,7 +82,7 @@ Set `DRY_RUN=0` and `PRIVATE_KEY` (the `SwiezTreasuryAndPrize` owner) to broadca
 
 ## Mainnet Deployment & Safe Multisig Handover
 
-`script/DeployMainnet.s.sol` deploys the clean V2.9 production suite (no test tokens, no faucet, `ComplianceRegistry(false)` strict mode, `SwiezRouter` V2.1 with volume-gated hooks, `SwiezPioneer` V2 with `requireRealActivityForReferral = true`) and initiates `Ownable2Step` `transferOwnership(SAFE_MULTISIG)` on every contract.
+`script/DeployMainnet.s.sol` deploys the clean V2.10 production suite (no test tokens, no faucet, `ComplianceRegistry(false)` strict mode, `SwiezRouter` V2.10 with `strictVolumeGating = true`, `SwiezPioneer` with `requireRealActivityForReferral = true`, `swMYRC`/`swSUKUK`/`swXAUm` per-epoch TWAB vaults, and optional `GENESIS_LP_PROMO=1`) and initiates `Ownable2Step` `transferOwnership(SAFE_MULTISIG)` on every contract.
 
 Required env vars: `PRIVATE_KEY`, `SAFE_MULTISIG`, `KEEPER_WALLET`, `MAINNET_MYRC`, `MAINNET_USDC`, `MAINNET_USDT`, `MAINNET_TEIZA` (optional: `MAINNET_WTTT`, `MAINNET_SUKUK`, `MAINNET_XAUM`, `MAINNET_CHAIN_ID`, `MAINNET_RPC_URL`).
 

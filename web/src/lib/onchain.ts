@@ -252,6 +252,13 @@ const POOL_ABI = [
   },
   {
     type: "function",
+    name: "protocolFeeShareBps",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint16" }],
+  },
+  {
+    type: "function",
     name: "computeOptimalAmounts",
     stateMutability: "view",
     inputs: [
@@ -563,6 +570,7 @@ export interface LivePoolMetric {
   tvlUsd: number;
   isStableFX: boolean;
   ampA: number;
+  protocolFeeShareBps: number;
   accruedFeesUsd: number;
 }
 
@@ -609,11 +617,19 @@ const liveTokenPricesUsd: Partial<Record<TokenSymbol, number>> = {
   USDC: 1.0,
   USDT: 1.0,
 };
+let lastPricesLoadedAtMs = 0;
 
 export function getLiveTokenPriceUsd(sym: TokenSymbol): number {
   const live = liveTokenPricesUsd[sym];
   if (typeof live === "number" && Number.isFinite(live) && live > 0) return live;
   return TEIZA_TOKENS[sym].priceUsd;
+}
+
+export async function ensureLivePricesLoaded(maxAgeMs = 30_000): Promise<void> {
+  if (lastPricesLoadedAtMs > 0 && Date.now() - lastPricesLoadedAtMs < maxAgeMs && liveTokenPricesUsd.MYRC) {
+    return;
+  }
+  await fetchLiveProtocolMetrics();
 }
 
 /**
@@ -634,6 +650,7 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
       totalShares: bigint;
       isStableFX: boolean;
       ampA: number;
+      protocolFeeShareBps: number;
     }
   > = {};
   const vaults: Record<
@@ -653,13 +670,16 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
       const addr = ONCHAIN_ADDRESSES.pools[p.id];
       if (!addr) return;
       try {
-        const [reserves, totalShares, feesA, feesB, stableFlag, amp] = await Promise.all([
+        const [reserves, totalShares, feesA, feesB, stableFlag, amp, feeShare] = await Promise.all([
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "getReserves" }),
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "totalShares" }),
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "protocolFeesA" }),
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "protocolFeesB" }),
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "isStableFX" }),
           publicClient.readContract({ address: addr, abi: POOL_ABI, functionName: "ampA" }),
+          publicClient
+            .readContract({ address: addr, abi: POOL_ABI, functionName: "protocolFeeShareBps" })
+            .catch(() => 2000),
         ]);
         const decA = TEIZA_TOKENS[p.tokenA].decimals;
         const decB = TEIZA_TOKENS[p.tokenB].decimals;
@@ -671,6 +691,7 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
           totalShares,
           isStableFX: stableFlag,
           ampA: Number(amp),
+          protocolFeeShareBps: Number(feeShare),
         };
       } catch {
         // ignore single pool read failure
@@ -724,11 +745,13 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
       tvlUsd,
       isStableFX: raw.isStableFX,
       ampA: raw.ampA,
+      protocolFeeShareBps: raw.protocolFeeShareBps,
       accruedFeesUsd,
     };
     totalLiveTvlUsd += tvlUsd;
     totalAccruedFeesUsd += accruedFeesUsd;
   }
+  lastPricesLoadedAtMs = Date.now();
 
   // Phase 2: read vaults and treasury/prize using live derived USD prices
   await Promise.all([
@@ -1014,6 +1037,17 @@ async function ensureAllowance(
   if (current >= requiredAmount) return;
 
   const walletClient = getWalletClient(provider);
+  // Reset non-zero allowance to 0 first for USDT-style ERC-20 compatibility
+  if (current > 0n) {
+    const resetHash = await walletClient.writeContract({
+      account,
+      address: token,
+      abi: ERC20_ABI,
+      functionName: "approve",
+      args: [spender, 0n],
+    });
+    await publicClient.waitForTransactionReceipt({ hash: resetHash });
+  }
   const hash = await walletClient.writeContract({
     account,
     address: token,
@@ -1098,8 +1132,11 @@ export async function executeOnChainAddLiquidity(
 
   const decA = TEIZA_TOKENS[tokenA].decimals;
   const decB = TEIZA_TOKENS[tokenB].decimals;
-  const amtAWei = parseUnits(amountA.toFixed(Math.min(decA, 6)), decA);
-  const amtBWei = parseUnits(amountB.toFixed(Math.min(decB, 6)), decB);
+  const amtAWei = parseAmountFloor(amountA, decA);
+  const amtBWei = parseAmountFloor(amountB, decB);
+  if (amtAWei === 0n || amtBWei === 0n) {
+    throw new Error("Liquidity amount too small.");
+  }
 
   // Slippage-protected minimums computed against live reserves (never 0n!)
   const [optA, optB] = await publicClient.readContract({
@@ -1170,7 +1207,8 @@ export async function executeOnChainVaultDeposit(
   if (!vaultAddr || !assetAddr) throw new Error(`No live vault deployed for ${vaultId}.`);
 
   const decimals = TEIZA_TOKENS[assetSymbol].decimals;
-  const amountWei = parseUnits(amountAsset.toFixed(Math.min(decimals, 6)), decimals);
+  const amountWei = parseAmountFloor(amountAsset, decimals);
+  if (amountWei === 0n) throw new Error("Deposit amount too small.");
   await ensureAllowance(provider, account as Address, assetAddr, vaultAddr, amountWei);
 
   const walletClient = getWalletClient(provider);
@@ -1196,7 +1234,8 @@ export async function executeOnChainVaultWithdraw(
   if (!vaultAddr) throw new Error(`No live vault deployed for ${vaultId}.`);
 
   const decimals = TEIZA_TOKENS[assetSymbol].decimals;
-  const sharesWei = parseUnits(amountAsset.toFixed(Math.min(decimals, 6)), decimals);
+  const sharesWei = parseAmountFloor(amountAsset, decimals);
+  if (sharesWei === 0n) throw new Error("Withdraw amount too small.");
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,

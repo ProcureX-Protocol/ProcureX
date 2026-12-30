@@ -926,7 +926,7 @@ export function ExploreTab({
             className="rounded-2xl bg-surface p-5 text-left transition hover:bg-rowHover"
           >
             <Rocket className="h-5 w-5 text-accentText" />
-            <div className="mt-4 text-[15px] font-semibold text-fg">Launchpad V2.8</div>
+            <div className="mt-4 text-[15px] font-semibold text-fg">Launchpad V2.10</div>
             <p className="mt-1.5 text-xs leading-relaxed text-fgSecondary">
               Multi-quote &amp; stock/RWA pairing, 70% quote-asset creator fees, 60s anti-snipe,
               2/3-hop Auto Zap, and 0.00% graduation drop.

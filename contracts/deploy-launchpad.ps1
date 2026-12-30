@@ -30,17 +30,17 @@ $myrcAddr = $m.tokens.MYRC
 $teizaAddr = $m.tokens.TEIZA
 $routerAddr = $m.router
 
-Write-Host "Deploying upgraded ProcureXTreasuryAndPrize (50% Treasury / 30% Prize / 20% Buyback)..." -ForegroundColor Cyan
-$tpJson = forge create src/ProcureXTreasuryAndPrize.sol:ProcureXTreasuryAndPrize --rpc-url $rpcUrl --private-key $privateKey --legacy --broadcast --json --constructor-args $deployer 5000
+Write-Host "Deploying upgraded SwiezTreasuryAndPrize (50% Treasury / 30% Prize / 20% Buyback)..." -ForegroundColor Cyan
+$tpJson = forge create src/SwiezTreasuryAndPrize.sol:SwiezTreasuryAndPrize --rpc-url $rpcUrl --private-key $privateKey --legacy --broadcast --json --constructor-args $deployer 5000
 if ($LASTEXITCODE -ne 0) { Write-Error "TreasuryAndPrize V2.6 forge create failed" }
 $tpAddr = ($tpJson | ConvertFrom-Json).deployedTo
 
-Write-Host "Deploying ProcureXBuyback (TWAP Burn Flywheel)..." -ForegroundColor Cyan
-$bbJson = forge create src/ProcureXBuyback.sol:ProcureXBuyback --rpc-url $rpcUrl --private-key $privateKey --legacy --broadcast --json --constructor-args $routerAddr $myrcAddr $teizaAddr
+Write-Host "Deploying SwiezBuyback (TWAP Burn Flywheel)..." -ForegroundColor Cyan
+$bbJson = forge create src/SwiezBuyback.sol:SwiezBuyback --rpc-url $rpcUrl --private-key $privateKey --legacy --broadcast --json --constructor-args $routerAddr $myrcAddr $teizaAddr
 if ($LASTEXITCODE -ne 0) { Write-Error "Buyback forge create failed" }
 $bbAddr = ($bbJson | ConvertFrom-Json).deployedTo
 
-Write-Host "Wiring 20% auto-buyback split on ProcureXTreasuryAndPrize..." -ForegroundColor Cyan
+Write-Host "Wiring 20% auto-buyback split on SwiezTreasuryAndPrize..." -ForegroundColor Cyan
 cast send $tpAddr "setBuybackConfig(address,uint16)" $bbAddr 2000 --rpc-url $rpcUrl --private-key $privateKey --legacy | Out-Null
 if ($LASTEXITCODE -ne 0) { Write-Error "Failed to setBuybackConfig on TreasuryAndPrize" }
 
@@ -53,13 +53,13 @@ $m.pools.PSObject.Properties | ForEach-Object {
     if ($LASTEXITCODE -ne 0) { Write-Error "Failed to setFeeRecipient on pool $poolName" }
 }
 
-Write-Host "Deploying ProcureXPoolFactory V2.6..." -ForegroundColor Cyan
-$factoryJson = forge create src/ProcureXPoolFactory.sol:ProcureXPoolFactory --rpc-url $rpcUrl --private-key $privateKey --legacy --broadcast --json
+Write-Host "Deploying SwiezPoolFactory V2.6..." -ForegroundColor Cyan
+$factoryJson = forge create src/SwiezPoolFactory.sol:SwiezPoolFactory --rpc-url $rpcUrl --private-key $privateKey --legacy --broadcast --json
 if ($LASTEXITCODE -ne 0) { Write-Error "PoolFactory V2.6 forge create failed" }
 $factoryAddr = ($factoryJson | ConvertFrom-Json).deployedTo
 
-Write-Host "Deploying ProcureXLaunchpad V2.6 (price-continuous grad, overbuy refund, 2-way zap, anti-spam fee)..." -ForegroundColor Cyan
-$lpJson = forge create src/ProcureXLaunchpad.sol:ProcureXLaunchpad --rpc-url $rpcUrl --private-key $privateKey --legacy --broadcast --json --constructor-args $myrcAddr $tpAddr $factoryAddr $routerAddr
+Write-Host "Deploying SwiezLaunchpad V2.6 (price-continuous grad, overbuy refund, 2-way zap, anti-spam fee)..." -ForegroundColor Cyan
+$lpJson = forge create src/SwiezLaunchpad.sol:SwiezLaunchpad --rpc-url $rpcUrl --private-key $privateKey --legacy --broadcast --json --constructor-args $myrcAddr $tpAddr $factoryAddr $routerAddr
 if ($LASTEXITCODE -ne 0) { Write-Error "Launchpad V2.6 forge create failed" }
 $lpAddr = ($lpJson | ConvertFrom-Json).deployedTo
 
@@ -108,6 +108,6 @@ Set-Content -Path $webEnvPath -Value $filtered -Encoding UTF8
 Write-Host ""
 Write-Host "TreasuryAndPrize V2.6: https://explorer.devnet.teiza.com/address/$tpAddr" -ForegroundColor Green
 Write-Host "PoolFactory V2.6:      https://explorer.devnet.teiza.com/address/$factoryAddr" -ForegroundColor Green
-Write-Host "ProcureXLaunchpad V2.6: https://explorer.devnet.teiza.com/address/$lpAddr" -ForegroundColor Green
-Write-Host "ProcureXBuyback:       https://explorer.devnet.teiza.com/address/$bbAddr" -ForegroundColor Green
+Write-Host "SwiezLaunchpad V2.6: https://explorer.devnet.teiza.com/address/$lpAddr" -ForegroundColor Green
+Write-Host "SwiezBuyback:       https://explorer.devnet.teiza.com/address/$bbAddr" -ForegroundColor Green
 Write-Host "Synced NEXT_PUBLIC_ADDR_TREASURY_PRIZE, LAUNCHPAD, BUYBACK into $webEnvPath" -ForegroundColor Green

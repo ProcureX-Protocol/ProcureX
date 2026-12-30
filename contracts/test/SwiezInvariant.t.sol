@@ -2,30 +2,30 @@
 pragma solidity ^0.8.24;
 
 import {ComplianceRegistry} from "../src/ComplianceRegistry.sol";
-import {ProcureXPioneer} from "../src/ProcureXPioneer.sol";
-import {ProcureXPool} from "../src/ProcureXPool.sol";
-import {ProcureXRouter} from "../src/ProcureXRouter.sol";
-import {ProcureXTestToken} from "../src/ProcureXTestToken.sol";
-import {ProcureXTreasuryAndPrize} from "../src/ProcureXTreasuryAndPrize.sol";
-import {ProcureXVault} from "../src/ProcureXVault.sol";
+import {SwiezPioneer} from "../src/SwiezPioneer.sol";
+import {SwiezPool} from "../src/SwiezPool.sol";
+import {SwiezRouter} from "../src/SwiezRouter.sol";
+import {SwiezTestToken} from "../src/SwiezTestToken.sol";
+import {SwiezTreasuryAndPrize} from "../src/SwiezTreasuryAndPrize.sol";
+import {SwiezVault} from "../src/SwiezVault.sol";
 import {TestBase, Vm} from "./TestBase.sol";
 
-contract ProcureXHandler {
+contract SwiezHandler {
     Vm internal constant vm = Vm(address(uint160(uint256(keccak256("hevm cheat code")))));
-    ProcureXTestToken public myrc;
-    ProcureXTestToken public usdc;
-    ProcureXPool public pool;
-    ProcureXRouter public router;
-    ProcureXVault public vault;
+    SwiezTestToken public myrc;
+    SwiezTestToken public usdc;
+    SwiezPool public pool;
+    SwiezRouter public router;
+    SwiezVault public vault;
 
     address[] public actors;
 
     constructor(
-        ProcureXTestToken _myrc,
-        ProcureXTestToken _usdc,
-        ProcureXPool _pool,
-        ProcureXRouter _router,
-        ProcureXVault _vault,
+        SwiezTestToken _myrc,
+        SwiezTestToken _usdc,
+        SwiezPool _pool,
+        SwiezRouter _router,
+        SwiezVault _vault,
         address[] memory _actors
     ) {
         myrc = _myrc;
@@ -84,41 +84,41 @@ contract ProcureXHandler {
     }
 }
 
-contract ProcureXInvariantTest is TestBase {
+contract SwiezInvariantTest is TestBase {
     uint256 constant MYRC_SCALE = 225_199_864_880_081_072;
     uint256 constant USD6_SCALE = 1e30;
 
-    ProcureXTestToken myrc;
-    ProcureXTestToken usdc;
-    ProcureXTestToken sukuk;
+    SwiezTestToken myrc;
+    SwiezTestToken usdc;
+    SwiezTestToken sukuk;
     ComplianceRegistry registry;
-    ProcureXPioneer pioneer;
-    ProcureXRouter router;
-    ProcureXTreasuryAndPrize treasuryPrize;
-    ProcureXPool pool;
-    ProcureXPool sukukPool;
-    ProcureXVault vault;
-    ProcureXHandler handler;
+    SwiezPioneer pioneer;
+    SwiezRouter router;
+    SwiezTreasuryAndPrize treasuryPrize;
+    SwiezPool pool;
+    SwiezPool sukukPool;
+    SwiezVault vault;
+    SwiezHandler handler;
 
     address[] actors;
 
     function setUp() public {
         vm.warp(1_800_000_000);
 
-        myrc = new ProcureXTestToken("MYRC", "MYRC", 18, 25_000 ether);
-        usdc = new ProcureXTestToken("USDC", "USDC", 6, 10_000 * 1e6);
-        sukuk = new ProcureXTestToken("SUKUK", "SUKUK", 18, 50 ether);
+        myrc = new SwiezTestToken("MYRC", "MYRC", 18, 25_000 ether);
+        usdc = new SwiezTestToken("USDC", "USDC", 6, 10_000 * 1e6);
+        sukuk = new SwiezTestToken("SUKUK", "SUKUK", 18, 50 ether);
         registry = new ComplianceRegistry(true);
-        pioneer = new ProcureXPioneer();
-        router = new ProcureXRouter();
-        treasuryPrize = new ProcureXTreasuryAndPrize(address(0xFEE), 6_000);
+        pioneer = new SwiezPioneer();
+        router = new SwiezRouter();
+        treasuryPrize = new SwiezTreasuryAndPrize(address(0xFEE), 6_000);
 
         registry.setVerified(address(this), true, "did:teiza:init");
         // StableSwap FX pool (A = 50)
-        pool = new ProcureXPool(address(myrc), address(usdc), 5, false, address(0), true, 50, MYRC_SCALE, USD6_SCALE);
+        pool = new SwiezPool(address(myrc), address(usdc), 5, false, address(0), true, 50, MYRC_SCALE, USD6_SCALE);
         // Constant-product ERC-3643 pool
-        sukukPool = new ProcureXPool(address(sukuk), address(myrc), 10, true, address(registry), false, 0, 0, 0);
-        vault = new ProcureXVault("MYRC Vault", "pxMYRC", address(myrc), 20_000);
+        sukukPool = new SwiezPool(address(sukuk), address(myrc), 10, true, address(registry), false, 0, 0, 0);
+        vault = new SwiezVault("MYRC Vault", "swMYRC", address(myrc), 20_000);
 
         pool.setRouter(address(router));
         sukukPool.setRouter(address(router));
@@ -159,7 +159,7 @@ contract ProcureXInvariantTest is TestBase {
             vm.stopPrank();
         }
 
-        handler = new ProcureXHandler(myrc, usdc, pool, router, vault, actors);
+        handler = new SwiezHandler(myrc, usdc, pool, router, vault, actors);
     }
 
     function testFuzz_StableFXSwapMaintainsSolvencyAndFees(uint96 rawAmt) public {

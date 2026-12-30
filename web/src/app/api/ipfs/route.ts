@@ -46,13 +46,21 @@ function checkRateLimit(ip: string): { allowed: boolean; retryAfterSec: number }
 }
 
 function isAllowedOrigin(req: NextRequest): boolean {
+  const reqHost = req.headers.get("host")?.toLowerCase() ?? "";
   const origin = req.headers.get("origin");
-  if (!origin) return true;
+  const referer = req.headers.get("referer");
+  const hasPinata = Boolean(process.env.PINATA_JWT?.trim());
+
+  const candidate = origin || referer;
+  if (!candidate) {
+    // Require Origin/Referer whenever Pinata quota is active to block unauthenticated script abuse
+    return !hasPinata;
+  }
   try {
-    const originHost = new URL(origin).host.toLowerCase();
-    const reqHost = req.headers.get("host")?.toLowerCase() ?? "";
-    if (originHost === reqHost) return true;
-    const hostname = new URL(origin).hostname.toLowerCase();
+    const parsed = new URL(candidate);
+    const candHost = parsed.host.toLowerCase();
+    if (reqHost && candHost === reqHost) return true;
+    const hostname = parsed.hostname.toLowerCase();
     return hostname === "localhost" || hostname === "127.0.0.1";
   } catch {
     return false;
@@ -200,7 +208,7 @@ export async function POST(req: NextRequest) {
         twitter: twitter || undefined,
         telegram: telegram || undefined,
       },
-      launchpad: "Swiez V2.9/V3 · TEIZA NEXA",
+      launchpad: "Swiez V2.10/V3 · TEIZA NEXA",
     };
 
     const metaRes = await fetch("https://api.pinata.cloud/pinning/pinJSONToIPFS", {

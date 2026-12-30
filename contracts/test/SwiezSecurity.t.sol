@@ -2,13 +2,13 @@
 pragma solidity ^0.8.24;
 
 import {ComplianceRegistry} from "../src/ComplianceRegistry.sol";
-import {ProcureXFaucet} from "../src/ProcureXFaucet.sol";
-import {ProcureXPioneer} from "../src/ProcureXPioneer.sol";
-import {ProcureXPool} from "../src/ProcureXPool.sol";
-import {ProcureXRouter} from "../src/ProcureXRouter.sol";
-import {ProcureXTestToken} from "../src/ProcureXTestToken.sol";
-import {ProcureXTreasuryAndPrize} from "../src/ProcureXTreasuryAndPrize.sol";
-import {ProcureXVault} from "../src/ProcureXVault.sol";
+import {SwiezFaucet} from "../src/SwiezFaucet.sol";
+import {SwiezPioneer} from "../src/SwiezPioneer.sol";
+import {SwiezPool} from "../src/SwiezPool.sol";
+import {SwiezRouter} from "../src/SwiezRouter.sol";
+import {SwiezTestToken} from "../src/SwiezTestToken.sol";
+import {SwiezTreasuryAndPrize} from "../src/SwiezTreasuryAndPrize.sol";
+import {SwiezVault} from "../src/SwiezVault.sol";
 import {WTTT} from "../src/WTTT.sol";
 import {TestBase} from "./TestBase.sol";
 
@@ -61,25 +61,25 @@ contract MaliciousReentrantToken {
     }
 }
 
-contract ProcureXSecurityTest is TestBase {
+contract SwiezSecurityTest is TestBase {
     uint256 constant MYRC_SCALE = 225_199_864_880_081_072; // 100_000 / 444_050 * 1e18
     uint256 constant USD6_SCALE = 1e30; // 1e18 * 1e12
 
-    ProcureXTestToken myrc;
-    ProcureXTestToken usdc;
-    ProcureXTestToken usdt;
-    ProcureXTestToken teiza;
-    ProcureXTestToken sukuk;
-    ProcureXTestToken xaum;
+    SwiezTestToken myrc;
+    SwiezTestToken usdc;
+    SwiezTestToken usdt;
+    SwiezTestToken teiza;
+    SwiezTestToken sukuk;
+    SwiezTestToken xaum;
 
     ComplianceRegistry registry;
-    ProcureXFaucet faucet;
-    ProcureXPioneer pioneer;
-    ProcureXRouter router;
-    ProcureXTreasuryAndPrize treasuryPrize;
-    ProcureXPool openPool;
-    ProcureXPool gatedPool;
-    ProcureXVault vault;
+    SwiezFaucet faucet;
+    SwiezPioneer pioneer;
+    SwiezRouter router;
+    SwiezTreasuryAndPrize treasuryPrize;
+    SwiezPool openPool;
+    SwiezPool gatedPool;
+    SwiezVault vault;
 
     address treasury = address(0xFEE1);
     address alice = address(0xA11CE);
@@ -89,15 +89,15 @@ contract ProcureXSecurityTest is TestBase {
     function setUp() public {
         vm.warp(1_800_000_000);
 
-        myrc = new ProcureXTestToken("MYRC", "MYRC", 18, 25_000 ether);
-        usdc = new ProcureXTestToken("USDC", "USDC", 6, 10_000 * 1e6);
-        usdt = new ProcureXTestToken("USDT", "USDT", 6, 10_000 * 1e6);
-        teiza = new ProcureXTestToken("TEIZA", "TEIZA", 18, 5_000 ether);
-        sukuk = new ProcureXTestToken("SUKUK", "SUKUK", 18, 50 ether);
-        xaum = new ProcureXTestToken("XAUm", "XAUm", 18, 2 ether);
+        myrc = new SwiezTestToken("MYRC", "MYRC", 18, 25_000 ether);
+        usdc = new SwiezTestToken("USDC", "USDC", 6, 10_000 * 1e6);
+        usdt = new SwiezTestToken("USDT", "USDT", 6, 10_000 * 1e6);
+        teiza = new SwiezTestToken("TEIZA", "TEIZA", 18, 5_000 ether);
+        sukuk = new SwiezTestToken("SUKUK", "SUKUK", 18, 50 ether);
+        xaum = new SwiezTestToken("XAUm", "XAUm", 18, 2 ether);
 
         registry = new ComplianceRegistry(true);
-        faucet = new ProcureXFaucet(
+        faucet = new SwiezFaucet(
             address(myrc),
             address(usdc),
             address(usdt),
@@ -106,9 +106,9 @@ contract ProcureXSecurityTest is TestBase {
             address(xaum),
             address(registry)
         );
-        pioneer = new ProcureXPioneer();
-        router = new ProcureXRouter();
-        treasuryPrize = new ProcureXTreasuryAndPrize(treasury, 6_000); // 60% treasury / 40% prize
+        pioneer = new SwiezPioneer();
+        router = new SwiezRouter();
+        treasuryPrize = new SwiezTreasuryAndPrize(treasury, 6_000); // 60% treasury / 40% prize
 
         registry.setAuthorizedFaucet(address(faucet));
         registry.setVerified(address(this), true, "did:teiza:deployer");
@@ -121,7 +121,7 @@ contract ProcureXSecurityTest is TestBase {
         xaum.setMinter(address(faucet), true);
 
         // MYRC/USDC StableSwap FX pool (A = 50)
-        openPool = new ProcureXPool(
+        openPool = new SwiezPool(
             address(myrc),
             address(usdc),
             5,
@@ -133,7 +133,7 @@ contract ProcureXSecurityTest is TestBase {
             USD6_SCALE
         );
         // SUKUK/MYRC ERC-3643 constant-product pool
-        gatedPool = new ProcureXPool(
+        gatedPool = new SwiezPool(
             address(sukuk),
             address(myrc),
             10,
@@ -144,7 +144,7 @@ contract ProcureXSecurityTest is TestBase {
             0,
             0
         );
-        vault = new ProcureXVault("MYRC Vault", "pxMYRC", address(myrc), 20_000);
+        vault = new SwiezVault("MYRC Vault", "swMYRC", address(myrc), 20_000);
 
         openPool.setRouter(address(router));
         gatedPool.setRouter(address(router));
@@ -237,13 +237,19 @@ contract ProcureXSecurityTest is TestBase {
         assertEq(treasuryPrize.weeklyPrizeBalance(address(myrc)), 4 ether, "Prize pool balance funded");
 
         // Cannot draw before 7 days
+        bytes32 ep1Secret = keccak256("epoch1-secret");
+        bytes32 ep1Commit = keccak256(abi.encodePacked(ep1Secret));
+        treasuryPrize.commitDrawSeed(address(myrc), ep1Commit);
+        vm.roll(block.number + 2);
         vm.expectRevert(bytes("DRAW_NOT_READY"));
-        treasuryPrize.drawWeeklyWinner(address(myrc), alice, keccak256("epoch1"));
+        treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), alice, ep1Secret);
 
-        // Draw after 7 days succeeds and pays winner
+        // Draw after 7 days succeeds via Commit-Reveal and pays winner
         vm.warp(block.timestamp + 7 days);
+        treasuryPrize.commitDrawSeed(address(myrc), ep1Commit);
+        vm.roll(block.number + 2);
         uint256 aliceBefore = myrc.balanceOf(alice);
-        treasuryPrize.drawWeeklyWinner(address(myrc), alice, keccak256("epoch1"));
+        treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), alice, ep1Secret);
         assertEq(myrc.balanceOf(alice) - aliceBefore, 4 ether, "Winner receives full weekly prize");
         assertEq(treasuryPrize.weeklyPrizeBalance(address(myrc)), 0, "Prize balance cleared");
         assertEq(treasuryPrize.epoch(), 2, "Epoch incremented");
@@ -302,7 +308,7 @@ contract ProcureXSecurityTest is TestBase {
     }
 
     function testExploit_InflationAttackBlockedByMinimumLiquidity() public {
-        ProcureXPool fresh = new ProcureXPool(
+        SwiezPool fresh = new SwiezPool(
             address(myrc),
             address(usdc),
             5,
@@ -381,8 +387,8 @@ contract ProcureXSecurityTest is TestBase {
 
     function testExploit_ReentrancyOnPoolAndVaultBlocked() public {
         MaliciousReentrantToken mal = new MaliciousReentrantToken();
-        ProcureXTestToken good = new ProcureXTestToken("GOOD", "GOOD", 18, 1000 ether);
-        ProcureXPool malPool = new ProcureXPool(
+        SwiezTestToken good = new SwiezTestToken("GOOD", "GOOD", 18, 1000 ether);
+        SwiezPool malPool = new SwiezPool(
             address(mal),
             address(good),
             30,
@@ -393,7 +399,7 @@ contract ProcureXSecurityTest is TestBase {
             0,
             0
         );
-        ProcureXVault malVault = new ProcureXVault("Mal Vault", "pxMAL", address(mal), 20_000);
+        SwiezVault malVault = new SwiezVault("Mal Vault", "swMAL", address(mal), 20_000);
 
         mal.mint(address(this), 1_000_000 ether);
         good.mint(address(this), 1_000_000 ether);
@@ -537,8 +543,11 @@ contract ProcureXSecurityTest is TestBase {
         vault.deposit(1_000_000 ether, 1_000_000 ether, afterWeek + 60);
         vm.stopPrank();
 
+        bytes32 snipeSecret = keccak256("snipe-secret");
+        treasuryPrize.commitDrawSeed(address(myrc), keccak256(abi.encodePacked(snipeSecret)));
+        vm.roll(block.number + 2);
         vm.expectRevert(bytes("WINNER_NOT_ELIGIBLE"));
-        treasuryPrize.drawWeeklyWinner(address(myrc), attacker, keccak256("snipe"));
+        treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), attacker, snipeSecret);
     }
 
     function testV29_VaultFullWithdrawResetsHoldWindow() public {
@@ -595,7 +604,7 @@ contract ProcureXSecurityTest is TestBase {
         vm.stopPrank();
 
         vm.warp(block.timestamp + 7 days);
-        bytes32 secret = keccak256("procurex-week-1-secret");
+        bytes32 secret = keccak256("swiez-week-1-secret");
         bytes32 commitHash = keccak256(abi.encodePacked(secret));
 
         treasuryPrize.commitDrawSeed(address(myrc), commitHash);
@@ -710,27 +719,33 @@ contract ProcureXSecurityTest is TestBase {
     }
 
     function testV29_PioneerMultiRecorder_VaultDepositAndRouterAddLiquidityAwardPoints() public {
+        // V2.10 anti-flash-farm: zero-fee withdrawable deposits (Vault deposit & LP add) MUST NOT grant instant points
         pioneer.setRequireRealActivityForReferral(true);
         pioneer.configurePointToken(address(myrc), 20 ether, 4 ether);
         pioneer.setAuthorizedRecorder(address(vault), true);
         vault.setPioneer(address(pioneer));
 
-        // 1. Vault deposit (200 MYRC -> 50 pts)
+        vm.prank(alice);
+        pioneer.bindReferral(bob);
+
+        // 1. Vault deposit (200 MYRC -> 0 instant pts, referral NOT activated)
         myrc.mint(alice, 1_000 ether);
         vm.startPrank(alice);
         myrc.approve(address(vault), 200 ether);
         vault.deposit(200 ether, 200 ether, block.timestamp + 60);
+        vault.withdraw(200 ether, block.timestamp + 60);
         vm.stopPrank();
 
-        (, , , uint256 ptsAfterVault, , ) = pioneer.profiles(alice);
-        assertEq(ptsAfterVault, 50, "Vault deposit awards 200 / 4 = 50 pts");
+        (, , , uint256 ptsAfterVault, , bool activeAfterVault) = pioneer.profiles(alice);
+        assertEq(ptsAfterVault, 0, "Flash vault deposit/withdraw must award 0 instant pts");
+        assertTrue(!activeAfterVault, "Flash vault deposit must NOT activate referral");
 
-        // 2. Router addLiquidity on MYRC/USDC pool (400 MYRC -> +100 pts)
+        // 2. Router addLiquidity on MYRC/USDC pool (400 MYRC -> 0 instant pts)
         usdc.mint(alice, 100 * 1e6);
         vm.startPrank(alice);
         myrc.approve(address(router), 400 ether);
         usdc.approve(address(router), 100 * 1e6);
-        (uint256 usedMyrc, , ) = router.addLiquidity(
+        router.addLiquidity(
             address(myrc),
             address(usdc),
             400 ether,
@@ -742,7 +757,161 @@ contract ProcureXSecurityTest is TestBase {
         );
         vm.stopPrank();
 
-        (, , , uint256 ptsAfterLp, , ) = pioneer.profiles(alice);
-        assertEq(ptsAfterLp, 50 + (usedMyrc / 4 ether), "Router addLiquidity awards volume pts");
+        (, , , uint256 ptsAfterLp, , bool activeAfterLp) = pioneer.profiles(alice);
+        assertEq(ptsAfterLp, 0, "Zero-fee LP add must award 0 instant pts (no flash-LP farming)");
+        assertTrue(!activeAfterLp, "Zero-fee LP add must NOT activate referral");
+    }
+
+    // =========================================================================
+    // V2.10 Deep Audit Hardening Regression Tests
+    // =========================================================================
+
+    function testV210_Vault1WeiPreDepositTopUp_ResetsHoldWindow() public {
+        myrc.mint(attacker, 1_000_000 ether + 1);
+        vm.startPrank(attacker);
+        myrc.approve(address(vault), type(uint256).max);
+        vault.deposit(1, 1, block.timestamp + 60);
+        uint256 later = block.timestamp + 25 hours;
+        vm.warp(later);
+        assertTrue(vault.isDrawEligible(attacker), "1 wei aged >24h is initially eligible");
+
+        // Whale tops up 1,000,000 MYRC right before draw -> weighted depositedAt resets to ~now!
+        vault.deposit(1_000_000 ether, 1_000_000 ether, later + 60);
+        vm.stopPrank();
+
+        assertTrue(!vault.isDrawEligible(attacker), "Weighted top-up MUST block 1-wei pre-deposit snipe");
+    }
+
+    function testV210_VaultEpochTwab_ResetsOnDrawAdvanceEpoch() public {
+        treasuryPrize.setPrizeVault(address(myrc), address(vault));
+        vault.setTreasuryPrize(address(treasuryPrize));
+        myrc.mint(address(treasuryPrize), 1_000 ether);
+        treasuryPrize.distribute(address(myrc));
+
+        myrc.mint(alice, 10_000 ether);
+        vm.startPrank(alice);
+        myrc.approve(address(vault), type(uint256).max);
+        vault.deposit(10_000 ether, 10_000 ether, block.timestamp + 60);
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 7 days);
+        assertEq(vault.currentEpochTicketSeconds(alice), 20_000 ether * 7 days, "Epoch 1 TWAB matches full week");
+
+        bytes32 s1 = keccak256("epoch-twab-1");
+        treasuryPrize.commitDrawSeed(address(myrc), keccak256(abi.encodePacked(s1)));
+        vm.roll(block.number + 2);
+        treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), alice, s1);
+
+        assertEq(vault.currentEpoch(), 2, "Treasury draw must advance vault epoch");
+
+        // Alice withdraws 9,999 MYRC leaving 1 MYRC -> Epoch 2 TWAB tracks ONLY 1 MYRC going forward!
+        vm.prank(alice);
+        vault.withdraw(9_999 ether, block.timestamp + 60);
+        vm.warp(block.timestamp + 1 days);
+
+        assertEq(
+            vault.currentEpochTicketSeconds(alice),
+            2 ether * 1 days,
+            "Epoch 2 TWAB must NOT carry historical whale weight"
+        );
+    }
+
+    function testV210_VaultComplianceGating_BlocksUnverifiedDepositAllowsRevokedWithdraw() public {
+        SwiezVault gatedVault = new SwiezVault("Gated Sukuk Vault", "swSUKUK", address(sukuk), 25_000);
+        gatedVault.setCompliance(address(registry), true);
+
+        sukuk.mint(attacker, 10 ether);
+        vm.startPrank(attacker);
+        sukuk.approve(address(gatedVault), type(uint256).max);
+        vm.expectRevert(bytes("SSDID_REQUIRED"));
+        gatedVault.deposit(10 ether, 10 ether, block.timestamp + 60);
+        vm.stopPrank();
+
+        // Verified alice deposits, then gets revoked -> withdrawal MUST remain unstoppable!
+        sukuk.mint(alice, 10 ether);
+        vm.startPrank(alice);
+        sukuk.approve(address(gatedVault), type(uint256).max);
+        gatedVault.deposit(10 ether, 10 ether, block.timestamp + 60);
+        vm.stopPrank();
+
+        registry.revoke(alice);
+        assertTrue(!registry.isVerified(alice), "Alice revoked");
+
+        vm.prank(alice);
+        gatedVault.withdraw(10 ether, block.timestamp + 60);
+        assertEq(sukuk.balanceOf(alice), 10 ether, "Revoked user MUST still withdraw principal 1:1");
+    }
+
+    function testV210_RouterStrictVolumeGating_BlocksUnconfiguredDustSwapAndNeverReverts() public {
+        router.setStrictVolumeGating(true);
+        // usdt is NOT configured in pioneer.configurePointToken
+        myrc.mint(alice, 1_000 ether);
+        usdc.mint(alice, 100 * 1e6);
+        address[] memory path = new address[](2);
+        path[0] = address(myrc);
+        path[1] = address(usdc);
+
+        vm.startPrank(alice);
+        myrc.approve(address(router), 1_000 ether);
+        router.swapExactIn(path, 1 ether, 1, alice, block.timestamp + 60);
+        vm.stopPrank();
+
+        (, , , uint256 pts, , ) = pioneer.profiles(alice);
+        assertEq(pts, 0, "Strict volume gating blocks unconfigured dust swaps");
+
+        // Disable strict mode and de-authorize router on pioneer -> try/catch prevents swap DoS
+        router.setStrictVolumeGating(false);
+        pioneer.setAuthorizedRouter(address(0xDEAD));
+        vm.prank(alice);
+        uint256 out = router.swapExactIn(path, 100 ether, 1, alice, block.timestamp + 60);
+        assertGt(out, 0, "Misconfigured pioneer must NEVER DoS router swaps");
+    }
+
+    function testV210_PoolRevokedLp_CanStillRemoveLiquidityToVerifiedRecipient() public {
+        sukuk.mint(alice, 10 ether);
+        myrc.mint(alice, 10_000 ether);
+        vm.startPrank(alice);
+        sukuk.approve(address(gatedPool), type(uint256).max);
+        myrc.approve(address(gatedPool), type(uint256).max);
+        (, , uint256 minted) = gatedPool.addLiquidity(10 ether, 10_000 ether, 0, 0, alice, block.timestamp + 60);
+        vm.stopPrank();
+
+        registry.revoke(alice);
+
+        // Exiting to revoked self still reverts (recipient check protects ERC-3643 transfer rule)
+        vm.prank(alice);
+        vm.expectRevert(bytes("SSDID_REQUIRED"));
+        gatedPool.removeLiquidity(minted, 0, 0, alice, block.timestamp + 60);
+
+        // Exiting to verified recovery address SUCCEEDS (no permanent LP lock!)
+        address recovery = address(0xC0FFEE);
+        registry.setVerified(recovery, true, "did:teiza:recovery");
+        vm.prank(alice);
+        (uint256 outA, uint256 outB) = gatedPool.removeLiquidity(minted, 0, 0, recovery, block.timestamp + 60);
+        assertGt(outA, 0, "Recovered tokenA");
+        assertGt(outB, 0, "Recovered tokenB");
+    }
+
+    function testV210_PoolFxScale_EnforcesCooldownAnd5PctStepBound() public {
+        uint256 oldA = openPool.scaleA();
+        uint256 oldB = openPool.scaleB();
+
+        // > 5% jump must revert
+        vm.expectRevert(bytes("SCALE_STEP_TOO_LARGE"));
+        openPool.setFxScale((oldA * 106) / 100, oldB);
+
+        // Valid +3% update succeeds
+        uint256 newA = (oldA * 103) / 100;
+        openPool.setFxScale(newA, oldB);
+        assertEq(openPool.scaleA(), newA, "scaleA updated");
+
+        // Immediate second update reverts cooldown
+        vm.expectRevert(bytes("SCALE_COOLDOWN"));
+        openPool.setFxScale((newA * 101) / 100, oldB);
+
+        // After 1 hour cooldown succeeds
+        vm.warp(block.timestamp + 1 hours);
+        openPool.setFxScale((newA * 101) / 100, oldB);
+        assertEq(openPool.scaleA(), (newA * 101) / 100, "scaleA updated after cooldown");
     }
 }

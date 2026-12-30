@@ -5,14 +5,15 @@ import {Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol
 
 interface IVaultEligibility {
     function isDrawEligible(address user) external view returns (bool);
+    function advanceEpoch() external;
 }
 
-/// @title ProcureXTreasuryAndPrize (V2.9)
-/// @notice On-chain Shariah-compatible (Ujrah service-fee) revenue splitter for ProcureX.
+/// @title SwiezTreasuryAndPrize (V2.9)
+/// @notice On-chain Shariah-compatible (Ujrah service-fee) revenue splitter for Swiez.
 ///         - buybackAsset (MYRC) routes 50% Treasury / 30% Weekly Prize Pool / 20% Buyback & Burn.
 ///         - Non-buyback quote assets route 70% Treasury / 30% Weekly Prize Pool (0% stranded).
 ///         - Enforces on-chain vault TWAB eligibility and commit-reveal verifiable draw seeds.
-contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
+contract SwiezTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
     address public treasury;
     address public buybackVault;
     address public buybackAsset;
@@ -122,7 +123,7 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
             buybackAmt = (newFees * buybackSplitBps) / BPS_DENOMINATOR;
             prizeAmt = newFees - treasuryAmt - buybackAmt;
         } else {
-            // Non-buyback quote assets route buyback share to Treasury so nothing strands in ProcureXBuyback.
+            // Non-buyback quote assets route buyback share to Treasury so nothing strands in SwiezBuyback.
             treasuryAmt = (newFees * (uint256(treasurySplitBps) + buybackSplitBps)) / BPS_DENOMINATOR;
             prizeAmt = newFees - treasuryAmt;
         }
@@ -167,16 +168,6 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
         return _executeDraw(token, winner, drawRef);
     }
 
-    /// @notice Pays out the funded Weekly No-Loss Prize Pool for a given token to an eligible draw winner.
-    function drawWeeklyWinner(address token, address winner, bytes32 drawRef)
-        external
-        onlyOwner
-        nonReentrant
-        returns (uint256 amountPaid)
-    {
-        return _executeDraw(token, winner, drawRef);
-    }
-
     function _executeDraw(address token, address winner, bytes32 drawRef)
         internal
         returns (uint256 amountPaid)
@@ -200,6 +191,10 @@ contract ProcureXTreasuryAndPrize is Ownable2Step, ReentrancyGuard {
         epochByToken[token] = paidEpoch;
         if (paidEpoch >= epoch) epoch = paidEpoch + 1;
         nextDrawAtByToken[token] = block.timestamp + 7 days;
+
+        if (vault != address(0)) {
+            try IVaultEligibility(vault).advanceEpoch() {} catch {}
+        }
 
         SafeTransferLib.safeTransfer(token, winner, amountPaid);
         emit WeeklyPrizePaid(paidEpoch, token, winner, amountPaid, drawRef);

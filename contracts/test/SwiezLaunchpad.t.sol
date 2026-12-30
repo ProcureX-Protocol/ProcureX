@@ -2,30 +2,30 @@
 pragma solidity ^0.8.24;
 
 import {ComplianceRegistry} from "../src/ComplianceRegistry.sol";
-import {ProcureXBuyback} from "../src/ProcureXBuyback.sol";
-import {ProcureXGraduatedPool} from "../src/ProcureXGraduatedPool.sol";
-import {LaunchToken, ProcureXLaunchpad} from "../src/ProcureXLaunchpad.sol";
-import {ProcureXPool} from "../src/ProcureXPool.sol";
-import {ProcureXPoolFactory} from "../src/ProcureXPoolFactory.sol";
-import {ProcureXRouter} from "../src/ProcureXRouter.sol";
-import {ProcureXTestToken} from "../src/ProcureXTestToken.sol";
-import {ProcureXTreasuryAndPrize} from "../src/ProcureXTreasuryAndPrize.sol";
+import {SwiezBuyback} from "../src/SwiezBuyback.sol";
+import {SwiezGraduatedPool} from "../src/SwiezGraduatedPool.sol";
+import {LaunchToken, SwiezLaunchpad} from "../src/SwiezLaunchpad.sol";
+import {SwiezPool} from "../src/SwiezPool.sol";
+import {SwiezPoolFactory} from "../src/SwiezPoolFactory.sol";
+import {SwiezRouter} from "../src/SwiezRouter.sol";
+import {SwiezTestToken} from "../src/SwiezTestToken.sol";
+import {SwiezTreasuryAndPrize} from "../src/SwiezTreasuryAndPrize.sol";
 import {TestBase} from "./TestBase.sol";
 
-contract ProcureXLaunchpadTest is TestBase {
+contract SwiezLaunchpadTest is TestBase {
     uint256 constant MYRC_SCALE = 225_199_864_880_081_072;
     uint256 constant USD6_SCALE = 1e30;
 
-    ProcureXTestToken myrc;
-    ProcureXTestToken usdc;
-    ProcureXTestToken teiza;
-    ProcureXTestToken xaum;
+    SwiezTestToken myrc;
+    SwiezTestToken usdc;
+    SwiezTestToken teiza;
+    SwiezTestToken xaum;
     ComplianceRegistry registry;
-    ProcureXTreasuryAndPrize treasuryPrize;
-    ProcureXRouter router;
-    ProcureXPoolFactory factory;
-    ProcureXLaunchpad launchpad;
-    ProcureXBuyback buyback;
+    SwiezTreasuryAndPrize treasuryPrize;
+    SwiezRouter router;
+    SwiezPoolFactory factory;
+    SwiezLaunchpad launchpad;
+    SwiezBuyback buyback;
 
     address treasury = address(0xFEE1);
     address creator = address(0xC001);
@@ -35,22 +35,22 @@ contract ProcureXLaunchpadTest is TestBase {
 
     function setUp() public {
         vm.warp(1_800_000_000);
-        myrc = new ProcureXTestToken("MYRC", "MYRC", 18, 25_000 ether);
-        usdc = new ProcureXTestToken("USDC", "USDC", 6, 10_000 * 1e6);
-        teiza = new ProcureXTestToken("TEIZA", "TEIZA", 18, 5_000 ether);
-        xaum = new ProcureXTestToken("XAUm", "XAUm", 18, 2 ether);
+        myrc = new SwiezTestToken("MYRC", "MYRC", 18, 25_000 ether);
+        usdc = new SwiezTestToken("USDC", "USDC", 6, 10_000 * 1e6);
+        teiza = new SwiezTestToken("TEIZA", "TEIZA", 18, 5_000 ether);
+        xaum = new SwiezTestToken("XAUm", "XAUm", 18, 2 ether);
         registry = new ComplianceRegistry(false);
-        treasuryPrize = new ProcureXTreasuryAndPrize(treasury, 6_000);
-        router = new ProcureXRouter();
+        treasuryPrize = new SwiezTreasuryAndPrize(treasury, 6_000);
+        router = new SwiezRouter();
 
         // Seed MYRC/USDC StableSwap FX pool, TEIZA/MYRC pool & compliance-gated XAUm/MYRC pool on router
-        ProcureXPool fxPool = new ProcureXPool(
+        SwiezPool fxPool = new SwiezPool(
             address(myrc), address(usdc), 5, false, address(0), true, 50, MYRC_SCALE, USD6_SCALE
         );
-        ProcureXPool tzPool = new ProcureXPool(
+        SwiezPool tzPool = new SwiezPool(
             address(teiza), address(myrc), 30, false, address(0), false, 0, 0, 0
         );
-        ProcureXPool goldPool = new ProcureXPool(
+        SwiezPool goldPool = new SwiezPool(
             address(xaum), address(myrc), 15, true, address(registry), false, 0, 0, 0
         );
         fxPool.setRouter(address(router));
@@ -83,8 +83,8 @@ contract ProcureXLaunchpadTest is TestBase {
         myrc.approve(address(goldPool), type(uint256).max);
         goldPool.addLiquidity(20 ether, 234_400 ether, 0, 0, address(this), block.timestamp + 60);
 
-        factory = new ProcureXPoolFactory();
-        launchpad = new ProcureXLaunchpad(
+        factory = new SwiezPoolFactory();
+        launchpad = new SwiezLaunchpad(
             address(myrc),
             address(treasuryPrize),
             address(factory),
@@ -105,7 +105,7 @@ contract ProcureXLaunchpadTest is TestBase {
             address(xaum), true, true, 18, "XAUm", 15e17, 45e17, 45e16, 45e16, 2e15, 5e16
         );
 
-        buyback = new ProcureXBuyback(address(router), address(myrc), address(teiza));
+        buyback = new SwiezBuyback(address(router), address(myrc), address(teiza));
     }
 
     function testV2_LaunchAndBuyAtomic_AntiSnipeDecay_And70_30CreatorFees() public {
@@ -191,9 +191,9 @@ contract ProcureXLaunchpadTest is TestBase {
         launchpad.buy(token, 51_000 ether, 1, block.timestamp + 60);
         vm.stopPrank();
 
-        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        SwiezLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
         assertTrue(info.graduated, "Token must auto-graduate at >= 50,000 MYRC");
-        ProcureXGraduatedPool pool = ProcureXGraduatedPool(info.graduatedPool);
+        SwiezGraduatedPool pool = SwiezGraduatedPool(info.graduatedPool);
 
         // 100% LP permanently locked at 0xdead & zero token dust left on launchpad
         assertEq(pool.shares(address(0xdead)), pool.totalShares(), "100% LP must be locked at 0xdead");
@@ -254,7 +254,7 @@ contract ProcureXLaunchpadTest is TestBase {
         vm.expectRevert(bytes("BELOW_MIN_LIQUIDITY"));
         launchpad.launchInstantPool("Tiny", "TNY", "", feeWallet, 1_000 ether, block.timestamp + 60);
 
-        // Valid V3 instant launch deploys straight into permanently locked ProcureXGraduatedPool
+        // Valid V3 instant launch deploys straight into permanently locked SwiezGraduatedPool
         (address token, address poolAddr) = launchpad.launchInstantPool(
             "Instant RWA",
             "IRWA",
@@ -265,9 +265,9 @@ contract ProcureXLaunchpadTest is TestBase {
         );
         vm.stopPrank();
 
-        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        SwiezLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
         assertTrue(info.graduated && info.v3Instant, "Marked as V3 instant locked pool");
-        ProcureXGraduatedPool pool = ProcureXGraduatedPool(poolAddr);
+        SwiezGraduatedPool pool = SwiezGraduatedPool(poolAddr);
         assertEq(pool.shares(address(0xdead)), pool.totalShares(), "100% LP locked from block 1");
 
         // Tradable immediately with 70/30 MYRC creator fees
@@ -313,9 +313,9 @@ contract ProcureXLaunchpadTest is TestBase {
         launchpad.buy(token, 80_000 ether, 1, block.timestamp + 60);
         vm.stopPrank();
 
-        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        SwiezLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
         assertTrue(info.graduated, "Graduated cleanly on overbuy");
-        (, uint256 poolMyrc) = ProcureXGraduatedPool(info.graduatedPool).getReserves();
+        (, uint256 poolMyrc) = SwiezGraduatedPool(info.graduatedPool).getReserves();
         assertEq(poolMyrc, 50_000 ether, "Pool seeded with exact 50,000 MYRC target");
 
         // Exact gross consumed = ceil(50_000 * 10000 / 9900) = ~50,505.05 MYRC; refund ~29,494.95 MYRC
@@ -407,7 +407,7 @@ contract ProcureXLaunchpadTest is TestBase {
         );
         vm.stopPrank();
 
-        ProcureXGraduatedPool pool = ProcureXGraduatedPool(poolAddr);
+        SwiezGraduatedPool pool = SwiezGraduatedPool(poolAddr);
 
         // Unauthorized rotation reverts
         vm.prank(alice);
@@ -476,7 +476,7 @@ contract ProcureXLaunchpadTest is TestBase {
         vm.expectRevert(bytes("AMOUNT_OUT_OF_BOUNDS"));
         buyback.executeBuyback(15_000 ether, 1, block.timestamp + 60);
 
-        // Valid buyback buys TEIZA via ProcureXRouter and burns 100% to 0xdead
+        // Valid buyback buys TEIZA via SwiezRouter and burns 100% to 0xdead
         uint256 deadBefore = teiza.balanceOf(address(0xdead));
         uint256 burned = buyback.executeBuyback(1_000 ether, 1, block.timestamp + 60);
         assertGt(burned, 0, "Must burn positive TEIZA");
@@ -503,7 +503,7 @@ contract ProcureXLaunchpadTest is TestBase {
         uint256 bought = launchpad.buy(token, buyAmt, 1, block.timestamp + 60);
         vm.stopPrank();
 
-        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        SwiezLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
         assertGe(
             myrc.balanceOf(address(launchpad)),
             info.realQuote + launchpad.claimableCreatorFees(creator),
@@ -559,7 +559,7 @@ contract ProcureXLaunchpadTest is TestBase {
         );
         vm.stopPrank();
 
-        ProcureXGraduatedPool pool = ProcureXGraduatedPool(poolAddr);
+        SwiezGraduatedPool pool = SwiezGraduatedPool(poolAddr);
         assertEq(pool.owner(), factory.owner(), "Graduated pool immediately owned by protocol owner");
         assertEq(pool.pendingOwner(), address(0), "No stranded pendingOwner");
     }
@@ -571,16 +571,25 @@ contract ProcureXLaunchpadTest is TestBase {
         treasuryPrize.distribute(address(usdc));
 
         vm.warp(block.timestamp + 8 days);
-        uint256 paidMyrc = treasuryPrize.drawWeeklyWinner(address(myrc), alice, keccak256("myrc-w1"));
+        bytes32 sMyrc = keccak256("myrc-w1");
+        treasuryPrize.commitDrawSeed(address(myrc), keccak256(abi.encodePacked(sMyrc)));
+        bytes32 sUsdc = keccak256("usdc-w1");
+        treasuryPrize.commitDrawSeed(address(usdc), keccak256(abi.encodePacked(sUsdc)));
+        vm.roll(block.number + 2);
+
+        uint256 paidMyrc = treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), alice, sMyrc);
         assertGt(paidMyrc, 0, "MYRC weekly prize paid");
 
         // USDC draw in the exact same week must succeed independently
-        uint256 paidUsdc = treasuryPrize.drawWeeklyWinner(address(usdc), bob, keccak256("usdc-w1"));
+        uint256 paidUsdc = treasuryPrize.drawWeeklyWinnerWithReveal(address(usdc), bob, sUsdc);
         assertGt(paidUsdc, 0, "USDC weekly prize paid without global lock");
 
         // Repeat MYRC draw immediately must revert
+        bytes32 sDup = keccak256("myrc-dup");
+        treasuryPrize.commitDrawSeed(address(myrc), keccak256(abi.encodePacked(sDup)));
+        vm.roll(block.number + 4);
         vm.expectRevert(bytes("DRAW_NOT_READY"));
-        treasuryPrize.drawWeeklyWinner(address(myrc), alice, keccak256("myrc-dup"));
+        treasuryPrize.drawWeeklyWinnerWithReveal(address(myrc), alice, sDup);
     }
 
     function testAudit_L2_OpeningWindowCumulativeCapBlocksTransferBypass() public {
@@ -637,11 +646,11 @@ contract ProcureXLaunchpadTest is TestBase {
         assertGt(refund, 0, "Over-buy USDC refunded cleanly");
         assertGt(15_000 * 1e6, balBefore - refund, "Used only exact USDC needed");
 
-        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        SwiezLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
         assertTrue(info.graduated, "USDC curve graduated");
         assertEq(info.quoteToken, address(usdc), "Quote token is USDC");
         assertFalse(info.complianceGated, "USDC launch is open");
-        ProcureXGraduatedPool pool = ProcureXGraduatedPool(info.graduatedPool);
+        SwiezGraduatedPool pool = SwiezGraduatedPool(info.graduatedPool);
         assertEq(pool.quoteToken(), address(usdc), "Pool quoteToken matches USDC");
         assertEq(pool.shares(address(0xdead)), pool.totalShares(), "100% LP burned at 0xdead");
 
@@ -669,8 +678,8 @@ contract ProcureXLaunchpadTest is TestBase {
 
         assertTrue(launchpad.getLaunch(t1).v3Instant, "V3 USDC instant flag");
         assertEq(
-            ProcureXGraduatedPool(p1).shares(address(0xdead)),
-            ProcureXGraduatedPool(p1).totalShares(),
+            SwiezGraduatedPool(p1).shares(address(0xdead)),
+            SwiezGraduatedPool(p1).totalShares(),
             "V3 USDC LP locked at 0xdead"
         );
 
@@ -683,7 +692,7 @@ contract ProcureXLaunchpadTest is TestBase {
         vm.stopPrank();
 
         assertEq(launchpad.getLaunch(t2).quoteToken, address(teiza), "Quote is TEIZA");
-        assertEq(ProcureXGraduatedPool(p2).quoteToken(), address(teiza), "Pool quote is TEIZA");
+        assertEq(SwiezGraduatedPool(p2).quoteToken(), address(teiza), "Pool quote is TEIZA");
     }
 
     function testV28_StockRwaQuote_ComplianceGating_BlocksUnverifiedOnCurveAndPool() public {
@@ -730,17 +739,17 @@ contract ProcureXLaunchpadTest is TestBase {
         vm.stopPrank();
 
         address poolAddr = launchpad.getLaunch(token).graduatedPool;
-        assertTrue(ProcureXGraduatedPool(poolAddr).complianceGated(), "Graduated pool is gated");
+        assertTrue(SwiezGraduatedPool(poolAddr).complianceGated(), "Graduated pool is gated");
 
         vm.startPrank(bob);
         xaum.approve(poolAddr, type(uint256).max);
         vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
-        ProcureXGraduatedPool(poolAddr).swap(address(xaum), 1e17, 1, bob, block.timestamp + 60);
+        SwiezGraduatedPool(poolAddr).swap(address(xaum), 1e17, 1, bob, block.timestamp + 60);
         vm.stopPrank();
 
         vm.startPrank(alice);
         xaum.approve(poolAddr, type(uint256).max);
-        uint256 out = ProcureXGraduatedPool(poolAddr).swap(address(xaum), 1e17, 1, alice, block.timestamp + 60);
+        uint256 out = SwiezGraduatedPool(poolAddr).swap(address(xaum), 1e17, 1, alice, block.timestamp + 60);
         assertGt(out, 0, "Verified swap succeeds on gated graduated pool");
         vm.stopPrank();
 
@@ -795,7 +804,7 @@ contract ProcureXLaunchpadTest is TestBase {
             address(usdc), true, false, 6, "USDC", 1_000 * 1e6, 2_000 * 1e6, 500 * 1e6, 500 * 1e6, 2 * 1e6, 50 * 1e6
         );
 
-        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        SwiezLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
         assertEq(info.virtualQuote, 3_500 * 1e6, "Active launch virtualQuote unchanged");
         assertEq(info.graduationTarget, 11_000 * 1e6, "Active launch graduationTarget unchanged");
     }
@@ -864,7 +873,7 @@ contract ProcureXLaunchpadTest is TestBase {
         vm.expectRevert(bytes("INVALID_LAUNCH_FEE"));
         launchpad.configureQuoteAsset(address(usdc), true, false, 6, "BAD", 100, 500, 50, 50, 20, 10);
 
-        ProcureXLaunchpad noRegLp = new ProcureXLaunchpad(
+        SwiezLaunchpad noRegLp = new SwiezLaunchpad(
             address(myrc), address(treasuryPrize), address(factory), address(router), address(0)
         );
         vm.expectRevert(bytes("ZERO_REGISTRY"));
@@ -888,12 +897,59 @@ contract ProcureXLaunchpadTest is TestBase {
         uint256 bought = launchpad.buy(token, buyAmt, 1, block.timestamp + 60);
         vm.stopPrank();
 
-        ProcureXLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
+        SwiezLaunchpad.LaunchInfo memory info = launchpad.getLaunch(token);
         assertGe(
             usdc.balanceOf(address(launchpad)),
             info.realQuote + launchpad.claimableCreatorFeesByToken(creator, address(usdc)),
             "6-dec curve solvency invariant"
         );
         assertGt(bought, 0, "Positive 18-dec tokens from 6-dec USDC");
+    }
+
+    function testV210_LaunchpadZap_BlocksUnverifiedUserSwappingRegulatedTokenOnOpenLaunch() public {
+        // Creator launches an OPEN (non-gated) MYRC-quoted meme token
+        myrc.mint(creator, 25 ether);
+        vm.startPrank(creator);
+        myrc.approve(address(launchpad), 25 ether);
+        (address openToken, ) = launchpad.launchAndBuy(
+            "OpenMeme", "OMEME", "", creator, 0, block.timestamp + 60
+        );
+        vm.stopPrank();
+
+        vm.warp(block.timestamp + 61);
+
+        // Unverified attacker holds XAUm and tries buyWithToken(XAUm, openToken) through Launchpad Zap
+        address unverified = address(0xBEEF99);
+        xaum.mint(unverified, 1 ether);
+        vm.startPrank(unverified);
+        xaum.approve(address(launchpad), 1 ether);
+        vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
+        launchpad.buyWithToken(address(xaum), openToken, 0.1 ether, 1, 1, block.timestamp + 60);
+        vm.stopPrank();
+
+        // Verified alice buys openToken normally, then unverified recipient cannot sellToToken into XAUm
+        myrc.mint(alice, 500 ether);
+        vm.startPrank(alice);
+        myrc.approve(address(launchpad), 500 ether);
+        uint256 tokensBought = launchpad.buy(openToken, 500 ether, 1, block.timestamp + 60);
+        LaunchToken(openToken).transfer(unverified, tokensBought);
+        vm.stopPrank();
+
+        vm.startPrank(unverified);
+        LaunchToken(openToken).approve(address(launchpad), tokensBought);
+        vm.expectRevert(bytes("COMPLIANCE_REQUIRED"));
+        launchpad.sellToToken(openToken, address(xaum), tokensBought, 1, block.timestamp + 60);
+        vm.stopPrank();
+
+        // Verified alice CAN sellToToken into XAUm cleanly
+        myrc.mint(alice, 200 ether);
+        registry.setVerified(alice, true, "did:teiza:alice-zap");
+        vm.startPrank(alice);
+        myrc.approve(address(launchpad), 200 ether);
+        uint256 aBought = launchpad.buy(openToken, 200 ether, 1, block.timestamp + 60);
+        LaunchToken(openToken).approve(address(launchpad), aBought);
+        uint256 xaumOut = launchpad.sellToToken(openToken, address(xaum), aBought, 1, block.timestamp + 60);
+        vm.stopPrank();
+        assertGt(xaumOut, 0, "Verified user can still Zap into regulated XAUm");
     }
 }

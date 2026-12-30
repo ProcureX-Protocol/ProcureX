@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+import {IComplianceRegistry} from "./ComplianceRegistry.sol";
 import {Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol";
 
 interface IPioneerActivity {
     function recordActivity(address user, uint256 amount, address token) external;
 }
 
-/// @title ProcureXVault (V2)
+/// @title SwiezVault (V2.10)
 /// @notice Hardened Shariah-aligned 1:1 principal-protected No-Loss Prize Vault with:
-///         - Time-Weighted Average Balance (TWAB) cumulative ticket-seconds accumulator
-///         - Anti-snipe minimum hold window (default 24h) enforced via isDrawEligible()
-///         - Unstoppable 1:1 withdrawals (never blocked by paused deposits)
-///         - Optional non-blocking Pioneer activity recorder hook
-contract ProcureXVault is Ownable2Step, ReentrancyGuard {
+///         - Per-epoch O(1) TWAB ticket-seconds accumulator (plus legacy cumulative view)
+///         - Amount-weighted deposit timestamp anti-snipe (blocks 1-wei pre-deposit bypass)
+///         - Optional ERC-3643/SSDID compliance gating on deposits only
+///         - Unstoppable 1:1 withdrawals (never blocked by paused deposits or revoked SSDID)
+contract SwiezVault is Ownable2Step, ReentrancyGuard {
     string public name;
     string public symbol;
     address public immutable asset;
@@ -21,6 +22,9 @@ contract ProcureXVault is Ownable2Step, ReentrancyGuard {
 
     bool public paused;
     address public pioneer;
+    address public treasuryPrize;
+    IComplianceRegistry public complianceRegistry;
+    bool public complianceRequired;
     uint64 public minHoldSeconds = 24 hours;
 
     uint256 public totalAssets;
@@ -30,18 +34,26 @@ contract ProcureXVault is Ownable2Step, ReentrancyGuard {
     mapping(address => uint256) public balanceOf;
     mapping(address => uint256) public prizeTicketsOf;
 
-    // TWAB & hold-window anti-snipe state
+    // Legacy lifetime & per-epoch TWAB + weighted hold-window anti-snipe state
     mapping(address => uint256) public cumulativeTicketSeconds;
     mapping(address => uint64) public lastTicketUpdateAt;
     mapping(address => uint64) public depositedAt;
     uint256 public totalCumulativeTicketSeconds;
     uint64 public totalLastUpdateAt;
 
+    uint256 public currentEpoch = 1;
+    uint64 public epochStartedAt;
+    mapping(address => uint256) public epochTicketSeconds;
+    mapping(address => uint256) public userEpoch;
+
     event Deposited(address indexed user, uint256 amount, uint256 sharesMinted, uint256 ticketsAdded);
     event Withdrawn(address indexed user, uint256 sharesBurned, uint256 amountReturned, uint256 ticketsRemoved);
     event PausedUpdated(bool paused);
     event MinHoldSecondsUpdated(uint64 previousSeconds, uint64 newSeconds);
     event PioneerUpdated(address indexed pioneer);
+    event TreasuryPrizeUpdated(address indexed treasuryPrize);
+    event ComplianceUpdated(address indexed registry, bool required);
+    event EpochAdvanced(uint256 indexed newEpoch, uint64 startedAt);
 
     modifier ensureDeadline(uint256 deadline) {
         require(block.timestamp <= deadline, "DEADLINE_EXPIRED");
@@ -61,6 +73,7 @@ contract ProcureXVault is Ownable2Step, ReentrancyGuard {
         asset = _asset;
         prizeMultiplierBps = _prizeMultiplierBps;
         totalLastUpdateAt = uint64(block.timestamp);
+        epochStartedAt = uint64(block.timestamp);
     }
 
     function setPaused(bool _paused) external onlyOwner {
@@ -79,6 +92,27 @@ contract ProcureXVault is Ownable2Step, ReentrancyGuard {
         emit PioneerUpdated(_pioneer);
     }
 
+    function setTreasuryPrize(address _tp) external onlyOwner {
+        treasuryPrize = _tp;
+        emit TreasuryPrizeUpdated(_tp);
+    }
+
+    function setCompliance(address _registry, bool _required) external onlyOwner {
+        if (_required) {
+            require(_registry != address(0), "ZERO_REGISTRY");
+        }
+        complianceRegistry = IComplianceRegistry(_registry);
+        complianceRequired = _required;
+        emit ComplianceUpdated(_registry, _required);
+    }
+
+    function advanceEpoch() external {
+        require(msg.sender == owner || msg.sender == treasuryPrize, "UNAUTHORIZED");
+        currentEpoch += 1;
+        epochStartedAt = uint64(block.timestamp);
+        emit EpochAdvanced(currentEpoch, epochStartedAt);
+    }
+
     function _syncTwab(address user) internal {
         uint64 nowTs = uint64(block.timestamp);
         if (totalLastUpdateAt == 0) {
@@ -89,12 +123,35 @@ contract ProcureXVault is Ownable2Step, ReentrancyGuard {
         }
 
         uint64 userLast = lastTicketUpdateAt[user];
+        if (userEpoch[user] < currentEpoch) {
+            epochTicketSeconds[user] = (nowTs > epochStartedAt)
+                ? prizeTicketsOf[user] * (nowTs - epochStartedAt)
+                : 0;
+            userEpoch[user] = currentEpoch;
+        } else if (userLast != 0 && nowTs > userLast) {
+            epochTicketSeconds[user] += prizeTicketsOf[user] * (nowTs - userLast);
+        }
+
         if (userLast == 0) {
             lastTicketUpdateAt[user] = nowTs;
         } else if (nowTs > userLast) {
             cumulativeTicketSeconds[user] += prizeTicketsOf[user] * (nowTs - userLast);
             lastTicketUpdateAt[user] = nowTs;
         }
+    }
+
+    function currentEpochTicketSeconds(address user) external view returns (uint256) {
+        if (userEpoch[user] < currentEpoch) {
+            return block.timestamp > epochStartedAt
+                ? prizeTicketsOf[user] * (block.timestamp - epochStartedAt)
+                : 0;
+        }
+        uint256 acc = epochTicketSeconds[user];
+        uint64 last = lastTicketUpdateAt[user];
+        if (last != 0 && block.timestamp > last) {
+            acc += prizeTicketsOf[user] * (block.timestamp - last);
+        }
+        return acc;
     }
 
     function currentTicketSeconds(address user) external view returns (uint256) {
@@ -131,6 +188,12 @@ contract ProcureXVault is Ownable2Step, ReentrancyGuard {
     {
         require(!paused, "DEPOSITS_PAUSED");
         require(amount > 0, "ZERO_AMOUNT");
+        if (complianceRequired) {
+            require(
+                address(complianceRegistry) != address(0) && complianceRegistry.isVerified(msg.sender),
+                "SSDID_REQUIRED"
+            );
+        }
 
         _syncTwab(msg.sender);
 
@@ -139,22 +202,23 @@ contract ProcureXVault is Ownable2Step, ReentrancyGuard {
         uint256 received = SafeTransferLib.balanceOf(asset, address(this)) - balBefore;
         require(received >= minShares && received > 0, "SLIPPAGE_EXCEEDED");
 
-        if (balanceOf[msg.sender] == 0) {
+        uint256 prevBal = balanceOf[msg.sender];
+        if (prevBal == 0) {
             depositedAt[msg.sender] = uint64(block.timestamp);
+        } else {
+            uint256 weightedTs = (prevBal * uint256(depositedAt[msg.sender]) + received * block.timestamp) /
+                (prevBal + received);
+            depositedAt[msg.sender] = uint64(weightedTs);
         }
 
         sharesMinted = received;
         totalAssets += received;
         totalShares += sharesMinted;
-        balanceOf[msg.sender] += sharesMinted;
+        balanceOf[msg.sender] = prevBal + sharesMinted;
 
         uint256 ticketsAdded = (received * prizeMultiplierBps) / 10_000;
         prizeTicketsOf[msg.sender] += ticketsAdded;
         totalPrizeTickets += ticketsAdded;
-
-        if (pioneer != address(0)) {
-            try IPioneerActivity(pioneer).recordActivity(msg.sender, received, asset) {} catch {}
-        }
 
         emit Deposited(msg.sender, received, sharesMinted, ticketsAdded);
     }

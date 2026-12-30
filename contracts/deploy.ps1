@@ -36,7 +36,7 @@ $env:PRIVATE_KEY = $privateKey
 
 New-Item -ItemType Directory -Force -Path (Join-Path $scriptDir "deployments") | Out-Null
 
-Write-Host "Deploying ProcureX contracts to TEIZA NEXA Devnet ($rpcUrl)..." -ForegroundColor Cyan
+Write-Host "Deploying Swiez contracts to TEIZA NEXA Devnet ($rpcUrl)..." -ForegroundColor Cyan
 forge script script/DeployTeiza.s.sol:DeployTeiza --rpc-url $rpcUrl --broadcast --legacy
 if ($LASTEXITCODE -ne 0) {
     Write-Error "Forge deployment failed. Make sure your deployer wallet has TTT gas from https://faucet.devnet.teiza.com"

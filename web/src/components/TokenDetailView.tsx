@@ -557,7 +557,7 @@ export function TokenDetailView({
             </div>
 
             <div className="text-xs text-fgMuted">
-              On-chain V2.8 launch · {fmtAge(item.createdAt)} ·{" "}
+              On-chain V2.10 launch · {fmtAge(item.createdAt)} ·{" "}
               <a
                 href={`${TEIZA_NEXA_DEVNET.explorerUrl}/address/${item.token}`}
                 target="_blank"
@@ -1261,7 +1261,7 @@ export function TokenDetailView({
                 <div className="flex justify-between gap-2">
                   <span className="text-fgMuted">Launch terms</span>
                   <span className="font-medium text-fg">
-                    {item.v3Instant ? "V3 Instant Locked" : "V2.8 Bonding Curve"}
+                    {item.v3Instant ? "V3 Instant Locked" : "V2.10 Bonding Curve"}
                   </span>
                 </div>
               </div>

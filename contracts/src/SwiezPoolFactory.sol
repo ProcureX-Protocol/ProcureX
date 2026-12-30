@@ -2,12 +2,12 @@
 pragma solidity ^0.8.24;
 
 import {LaunchToken} from "./LaunchToken.sol";
-import {ProcureXGraduatedPool} from "./ProcureXGraduatedPool.sol";
+import {SwiezGraduatedPool} from "./SwiezGraduatedPool.sol";
 import {Ownable2Step} from "./SecurityBase.sol";
 
-/// @title ProcureXPoolFactory (V2.8 Multi-Quote)
-/// @notice EIP-170-friendly factory deploying quote-only fee pools for ProcureXLaunchpad V2.8.
-contract ProcureXPoolFactory is Ownable2Step {
+/// @title SwiezPoolFactory (V2.8 Multi-Quote)
+/// @notice EIP-170-friendly factory deploying quote-only fee pools for SwiezLaunchpad V2.8.
+contract SwiezPoolFactory is Ownable2Step {
     address public launchpad;
 
     event LaunchpadUpdated(address indexed launchpad);
@@ -47,7 +47,7 @@ contract ProcureXPoolFactory is Ownable2Step {
         address complianceRegistry,
         bool complianceGated
     ) external onlyLaunchpad returns (address poolAddr) {
-        ProcureXGraduatedPool pool = new ProcureXGraduatedPool(
+        SwiezGraduatedPool pool = new SwiezGraduatedPool(
             token,
             quoteToken,
             creatorFeeRecipient,

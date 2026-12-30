@@ -33,10 +33,10 @@ interface DocsTabMeta {
 
 const DOCS_TABS: DocsTabMeta[] = [
   { id: "overview", label: "Overview", shortDesc: "Network & architecture", icon: BookOpen },
-  { id: "launchpad", label: "Launchpad V2.8", shortDesc: "Multi-quote & stocks", icon: Rocket },
+  { id: "launchpad", label: "Launchpad V2.10", shortDesc: "Multi-quote & stocks", icon: Rocket },
   { id: "flywheel", label: "FX, Vaults & Flywheel", shortDesc: "A=50, 50/30/20 & prizes", icon: Flame },
   { id: "contracts", label: "Contracts", shortDesc: "Live Devnet addresses", icon: Code2 },
-  { id: "security", label: "Security & Audit", shortDesc: "64/64 tests & EIP-170", icon: ShieldCheck },
+  { id: "security", label: "Security & Audit", shortDesc: "71/71 tests & EIP-170", icon: ShieldCheck },
   { id: "api-mcp", label: "API & MCP", shortDesc: "REST, llms.txt & agents", icon: Terminal },
 ];
 
@@ -68,7 +68,7 @@ const MCP_TOOLS = [
   {
     name: "list_launches",
     kind: "Read",
-    desc: "Live V2.8 multi-quote bonding curve and V3 instant pool token launches.",
+    desc: "Live V2.10 multi-quote bonding curve and V3 instant pool token launches.",
   },
   {
     name: "get_token_details",
@@ -88,7 +88,7 @@ const REST_ENDPOINTS = [
   { method: "GET", path: "/api/leaderboard", desc: "Live on-chain Pioneer Season 1 leaderboard scores." },
   { method: "POST", path: "/api/ipfs", desc: "Multipart token metadata and image upload (Pinata IPFS or inline fallback)." },
   { method: "GET", path: "/llms.txt", desc: "Concise machine readable protocol index for LLMs." },
-  { method: "GET", path: "/llms-full.txt", desc: "Complete spec with addresses, formulas, V2.8 signatures, and MCP config." },
+  { method: "GET", path: "/llms-full.txt", desc: "Complete spec with addresses, formulas, V2.10 signatures, and MCP config." },
   { method: "POST", path: "/api/mcp", desc: "Non-custodial Streamable HTTP JSON-RPC 2.0 MCP endpoint." },
 ];
 
@@ -124,13 +124,16 @@ const SOLIDITY_SIGNATURES = [
 ];
 
 const EIP170_SIZES = [
-  { contract: "SwiezLaunchpad V2.9", bytes: "23,489 B", margin: "+1,087 B", limit: "24,576 B" },
-  { contract: "SwiezPoolFactory V2.9", bytes: "13,509 B", margin: "+11,067 B", limit: "24,576 B" },
-  { contract: "SwiezGraduatedPool", bytes: "8,315 B", margin: "+16,261 B", limit: "24,576 B" },
-  { contract: "SwiezRouter", bytes: "5,960 B", margin: "+18,616 B", limit: "24,576 B" },
-  { contract: "SwiezTreasuryAndPrize V2.9", bytes: "5,588 B", margin: "+18,988 B", limit: "24,576 B" },
-  { contract: "SwiezVault V2 (TWAB)", bytes: "5,485 B", margin: "+19,091 B", limit: "24,576 B" },
-  { contract: "SwiezPioneer V2", bytes: "3,501 B", margin: "+21,075 B", limit: "24,576 B" },
+  { contract: "SwiezLaunchpad V2.10", bytes: "23,617 B", margin: "+959 B", limit: "24,576 B" },
+  { contract: "SwiezPoolFactory V2.10", bytes: "13,500 B", margin: "+11,076 B", limit: "24,576 B" },
+  { contract: "SwiezPool V2.10", bytes: "12,142 B", margin: "+12,434 B", limit: "24,576 B" },
+  { contract: "SwiezGraduatedPool", bytes: "8,306 B", margin: "+16,270 B", limit: "24,576 B" },
+  { contract: "SwiezVault V2.10 (TWAB)", bytes: "6,943 B", margin: "+17,633 B", limit: "24,576 B" },
+  { contract: "SwiezRouter V2.10", bytes: "6,774 B", margin: "+17,802 B", limit: "24,576 B" },
+  { contract: "SwiezTreasuryAndPrize V2.10", bytes: "5,568 B", margin: "+19,008 B", limit: "24,576 B" },
+  { contract: "SwiezBuyback V2.10", bytes: "3,803 B", margin: "+20,773 B", limit: "24,576 B" },
+  { contract: "SwiezPioneer V2.10", bytes: "3,501 B", margin: "+21,075 B", limit: "24,576 B" },
+  { contract: "ComplianceRegistry", bytes: "3,235 B", margin: "+21,341 B", limit: "24,576 B" },
 ];
 
 function isValidTab(value: string): value is DocsTabId {
@@ -203,7 +206,7 @@ export function DocsView() {
               <SwiezLogo className="h-6 w-auto text-fg" />
               <span className="text-sm font-semibold tracking-tight text-fg">Swiez Docs</span>
               <span className="hidden rounded bg-surface px-2 py-0.5 text-[10px] font-medium text-fgMuted sm:inline-block">
-                V2.9
+                V2.10
               </span>
             </div>
           </div>
@@ -349,7 +352,7 @@ export function DocsView() {
                   Swiez Protocol Documentation
                 </h1>
                 <p className="max-w-2xl text-[14px] leading-relaxed text-fgSecondary sm:text-[15px]">
-                  Verified smart contract addresses, V2.8 multi-quote and stock/RWA launchpad math,
+                  Verified smart contract addresses, V2.10 multi-quote and stock/RWA launchpad math,
                   StableSwap FX rails, Shariah aligned No Loss Prize Vaults, and non-custodial AI
                   agent tooling on TEIZA NEXA.
                 </p>
@@ -384,8 +387,8 @@ export function DocsView() {
 
               <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  { label: "Launchpad Version", value: "V2.8", note: "Multi-quote & SSDID" },
-                  { label: "Foundry Suite", value: "64 / 64", note: "0 failures, 0 reverts" },
+                  { label: "Launchpad Version", value: "V2.10", note: "Multi-quote & SSDID" },
+                  { label: "Foundry Suite", value: "71 / 71", note: "0 failures, 0 reverts" },
                   { label: "Creator Fee Share", value: "70%", note: "Paid in paired quote asset" },
                   { label: "FX Amplification", value: "A = 50", note: "MYRC/USDC & MYRC/USDT" },
                 ].map((stat) => (
@@ -425,7 +428,7 @@ export function DocsView() {
                 {[
                   {
                     tab: "launchpad" as DocsTabId,
-                    title: "Launchpad V2.8 Multi-Quote",
+                    title: "Launchpad V2.10 Multi-Quote",
                     body: "Pair new tokens against MYRC, USDC (6 dec), TEIZA, SUKUK, XAUm, or future tokenized equities with 0.00% graduation drop and locked LP.",
                   },
                   {
@@ -464,7 +467,7 @@ export function DocsView() {
           {activeTab === "launchpad" && (
             <div className="space-y-8">
               <section className="space-y-3">
-                <h1 className="text-3xl font-semibold tracking-tight text-fg">Launchpad V2.8</h1>
+                <h1 className="text-3xl font-semibold tracking-tight text-fg">Launchpad V2.10</h1>
                 <p className="max-w-2xl text-[14px] leading-relaxed text-fgSecondary">
                   Self-contained multi-quote bonding curve and V3 instant locked pool architecture
                   built natively for TEIZA NEXA. Creators earn 70% of swap fees strictly in the
@@ -547,7 +550,7 @@ export function DocsView() {
                   FX, Prize Vaults &amp; Flywheel
                 </h1>
                 <p className="max-w-2xl text-[14px] leading-relaxed text-fgSecondary">
-                  Real swap fees across Ringgit FX pairs, ERC-3643 RWAs, and Launchpad V2.8 routes
+                  Real swap fees across Ringgit FX pairs, ERC-3643 RWAs, and Launchpad V2.10 routes
                   flow through a single transparent on-chain splitter with zero Riba.
                 </p>
               </section>
@@ -730,7 +733,7 @@ export function DocsView() {
 
               <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 {[
-                  { label: "Foundry Test Suite", value: "64 / 64", note: "0 failed, 0 skipped" },
+                  { label: "Foundry Test Suite", value: "71 / 71", note: "0 failed, 0 skipped" },
                   { label: "Invariant Calls", value: "4,096", note: "128 runs, 0 reverts" },
                   { label: "Fuzz Iterations", value: "2,500", note: "Includes 6-dec curve math" },
                   { label: "Stress Test Ops", value: "300", note: "Multi-actor lifecycle" },
@@ -748,7 +751,7 @@ export function DocsView() {
               <section className="rounded-2xl bg-surface p-6">
                 <h2 className="text-base font-semibold text-fg">EIP-170 Bytecode Size Verification</h2>
                 <p className="mt-1 text-xs text-fgMuted">
-                  All deployable V2.8 contracts fit comfortably under the 24,576 byte mainnet limit
+                  All deployable V2.10 contracts fit comfortably under the 24,576 byte mainnet limit
                   (optimizer_runs = 1, via_ir = true).
                 </p>
                 <div className="mt-4 overflow-x-auto">
@@ -887,7 +890,7 @@ export function DocsView() {
               </section>
 
               <section className="space-y-3">
-                <h2 className="text-lg font-semibold text-fg">Key Solidity Signatures (V2.8)</h2>
+                <h2 className="text-lg font-semibold text-fg">Key Solidity Signatures (V2.10)</h2>
                 <pre className="overflow-x-auto rounded-2xl bg-surface p-5 font-mono text-[11px] leading-relaxed text-fgSecondary">
                   {SOLIDITY_SIGNATURES.join("\n")}
                 </pre>

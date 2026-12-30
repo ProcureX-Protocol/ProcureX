@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
-import {ProcureXPool} from "./ProcureXPool.sol";
+import {SwiezPool} from "./SwiezPool.sol";
 import {Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol";
 
 interface IPioneerRecorder {
@@ -10,13 +10,14 @@ interface IPioneerRecorder {
     function unitsPerPoint(address token) external view returns (uint256);
 }
 
-/// @title ProcureXRouter (V2.1)
-/// @notice Frontier multi-hop swap & liquidity router for ProcureX on TEIZA NEXA.
+/// @title SwiezRouter (V2.1)
+/// @notice Frontier multi-hop swap & liquidity router for Swiez on TEIZA NEXA.
 ///         Uses addLiquidityFor & swapFor so ERC-3643 compliance is strictly verified on the
 ///         end user (never the Router contract) across both open and gated pools.
 ///         Supports volume-gated Pioneer activity recording for swaps and LP adds.
-contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
+contract SwiezRouter is Ownable2Step, ReentrancyGuard {
     IPioneerRecorder public pioneer;
+    bool public strictVolumeGating;
 
     mapping(address => mapping(address => address)) public getPool;
     uint256 public constant SWAP_POINTS_PER_HOP = 25;
@@ -32,21 +33,56 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
         uint256 hops
     );
     event PioneerUpdated(address indexed pioneer);
+    event StrictVolumeGatingUpdated(bool enabled);
 
     function setPioneer(address _pioneer) external onlyOwner {
         pioneer = IPioneerRecorder(_pioneer);
         emit PioneerUpdated(_pioneer);
     }
 
+    function setStrictVolumeGating(bool enabled) external onlyOwner {
+        strictVolumeGating = enabled;
+        emit StrictVolumeGatingUpdated(enabled);
+    }
+
     function registerPool(address poolAddr) external onlyOwner {
         require(poolAddr != address(0), "ZERO_ADDRESS");
-        ProcureXPool pool = ProcureXPool(poolAddr);
+        SwiezPool pool = SwiezPool(poolAddr);
         address a = pool.tokenA();
         address b = pool.tokenB();
         require(a != b && a != address(0) && b != address(0), "INVALID_POOL");
         getPool[a][b] = poolAddr;
         getPool[b][a] = poolAddr;
         emit PoolRegistered(a, b, poolAddr);
+    }
+
+    function resolveZapPath(address fromToken, address toToken, address hubToken)
+        external
+        view
+        returns (address[] memory path, bool complianceReq)
+    {
+        address direct = getPool[fromToken][toToken];
+        if (direct != address(0)) {
+            path = new address[](2);
+            path[0] = fromToken;
+            path[1] = toToken;
+            complianceReq = SwiezPool(direct).complianceRequired();
+            return (path, complianceReq);
+        }
+        if (fromToken != hubToken && toToken != hubToken) {
+            address p1 = getPool[fromToken][hubToken];
+            address p2 = getPool[hubToken][toToken];
+            if (p1 != address(0) && p2 != address(0)) {
+                path = new address[](3);
+                path[0] = fromToken;
+                path[1] = hubToken;
+                path[2] = toToken;
+                complianceReq =
+                    SwiezPool(p1).complianceRequired() || SwiezPool(p2).complianceRequired();
+                return (path, complianceReq);
+            }
+        }
+        revert("NO_ZAP_ROUTE");
     }
 
     function quoteExactIn(address[] calldata path, uint256 amountIn)
@@ -62,7 +98,7 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
         for (uint256 i = 0; i < len - 1; i++) {
             address poolAddr = getPool[path[i]][path[i + 1]];
             require(poolAddr != address(0), "POOL_NOT_FOUND");
-            ProcureXPool pool = ProcureXPool(poolAddr);
+            SwiezPool pool = SwiezPool(poolAddr);
             (currentAmount, ) = pool.quoteOut(path[i], currentAmount);
             totalFeeBps += pool.feeBps();
         }
@@ -106,7 +142,7 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
                 ? SafeTransferLib.balanceOf(hopOut, address(this))
                 : 0;
 
-            uint256 reportedOut = ProcureXPool(poolAddr).swapFor(
+            uint256 reportedOut = SwiezPool(poolAddr).swapFor(
                 hopIn,
                 currentAmount,
                 hopMinOut,
@@ -133,8 +169,8 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
             } catch {}
             if (unitAmt > 0) {
                 try pioneer.recordActivity(msg.sender, receivedIn, tokenIn) {} catch {}
-            } else {
-                pioneer.recordSwap(msg.sender, hops * SWAP_POINTS_PER_HOP);
+            } else if (!strictVolumeGating) {
+                try pioneer.recordSwap(msg.sender, hops * SWAP_POINTS_PER_HOP) {} catch {}
             }
         }
 
@@ -160,7 +196,7 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
         require(block.timestamp <= deadline, "DEADLINE_EXPIRED");
         address poolAddr = getPool[tokenA][tokenB];
         require(poolAddr != address(0), "POOL_NOT_FOUND");
-        ProcureXPool pool = ProcureXPool(poolAddr);
+        SwiezPool pool = SwiezPool(poolAddr);
 
         bool ordered = pool.tokenA() == tokenA;
         (uint256 dA, uint256 dB) = ordered ? (amountADesired, amountBDesired) : (amountBDesired, amountADesired);
@@ -202,10 +238,6 @@ contract ProcureXRouter is Ownable2Step, ReentrancyGuard {
         }
         if (recB > usedB) {
             SafeTransferLib.safeTransfer(tB, msg.sender, recB - usedB);
-        }
-
-        if (address(pioneer) != address(0) && usedA > 0) {
-            try pioneer.recordActivity(recipient, usedA, tA) {} catch {}
         }
 
         return ordered ? (usedA, usedB, sharesOut) : (usedB, usedA, sharesOut);

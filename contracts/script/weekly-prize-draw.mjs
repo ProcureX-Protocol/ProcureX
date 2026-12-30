@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * ProcureX Verifiable TWAB Weekly Prize Draw (V2.9 Commit-Reveal)
+ * Swiez Verifiable TWAB Weekly Prize Draw (V2.9 Commit-Reveal)
  * ---------------------------------------------------------------------------
  * Discovers vault depositors from on-chain Deposited events, snapshots each
  * eligible user's cumulative TWAB ticket-seconds, commits a random secret hash
- * via ProcureXTreasuryAndPrize.commitDrawSeed, waits for the next block,
+ * via SwiezTreasuryAndPrize.commitDrawSeed, waits for the next block,
  * computes the exact on-chain drawRef, selects a TWAB-weighted winner, and
  * settles via drawWeeklyWinnerWithReveal.
  *
@@ -12,12 +12,12 @@
  *
  * Required environment variables:
  *   RPC_URL         TEIZA RPC endpoint (e.g. https://rpc.devnet.teiza.com)
- *   TREASURY_PRIZE  ProcureXTreasuryAndPrize V2.9 address
- *   VAULT           ProcureXVault V2 address (must match prizeVaultByToken[TOKEN])
+ *   TREASURY_PRIZE  SwiezTreasuryAndPrize V2.9 address
+ *   VAULT           SwiezVault V2 address (must match prizeVaultByToken[TOKEN])
  *   TOKEN           Prize token address (e.g. MYRC)
  *
  * Required for live broadcasts (optional when DRY_RUN=1):
- *   PRIVATE_KEY     ProcureXTreasuryAndPrize owner wallet key
+ *   PRIVATE_KEY     SwiezTreasuryAndPrize owner wallet key
  *
  * Optional:
  *   LOOKBACK_BLOCKS Default "250000"
@@ -224,7 +224,13 @@ async function main() {
 
   for (const user of depositors) {
     const isElig = parseBool(castCall(vaultAddr, "isDrawEligible(address)(bool)", user));
-    const weight = parseUint(castCall(vaultAddr, "currentTicketSeconds(address)(uint256)", user));
+    let weight = 0n;
+    try {
+      weight = parseUint(castCall(vaultAddr, "currentEpochTicketSeconds(address)(uint256)", user));
+    } catch {
+      // Fallback for V2.9 Devnet vault deployments without epoch accumulator
+      weight = parseUint(castCall(vaultAddr, "currentTicketSeconds(address)(uint256)", user));
+    }
     if (isElig && weight > 0n) {
       eligible.push({ address: user, weight });
       totalWeight += weight;
@@ -234,7 +240,7 @@ async function main() {
   const readyIso = new Date(Number(readyAt) * 1000).toISOString();
   const drawReady = nowSec >= readyAt;
 
-  console.log("=== ProcureX TWAB Weekly Prize Draw Summary ===");
+  console.log("=== Swiez TWAB Weekly Prize Draw Summary ===");
   console.log(`Mode:                ${isDryRun ? "DRY_RUN (read-only)" : "LIVE"}`);
   console.log(`Head block:          ${headBlock.toString()}`);
   console.log(`Token:               ${tokenAddr}`);
@@ -304,7 +310,7 @@ async function main() {
   }
 
   const commitBlockHash = getBlockHash(commitBlock);
-  // Matches ProcureXTreasuryAndPrize: keccak256(abi.encodePacked(secret, blockhash(commitBlock), token, nextEp))
+  // Matches SwiezTreasuryAndPrize: keccak256(abi.encodePacked(secret, blockhash(commitBlock), token, nextEp))
   const packedHex =
     "0x" +
     secret.slice(2).toLowerCase() +

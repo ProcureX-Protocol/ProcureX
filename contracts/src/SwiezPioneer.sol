@@ -3,10 +3,10 @@ pragma solidity ^0.8.24;
 
 import {Ownable2Step} from "./SecurityBase.sol";
 
-/// @title ProcureXPioneer (V2)
+/// @title SwiezPioneer (V2)
 /// @notice Hardened Season 1 daily streak check-in, volume-gated swap/LP/vault points,
 ///         and anti-Sybil referrals (optional real-activity gate blocks free check-in farming).
-contract ProcureXPioneer is Ownable2Step {
+contract SwiezPioneer is Ownable2Step {
     struct Profile {
         uint64 streakDays;
         uint64 lastCheckInDay;

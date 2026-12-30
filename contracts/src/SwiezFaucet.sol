@@ -12,9 +12,9 @@ interface IRegistryVerify {
     function selfVerifyDevnet(address account) external;
 }
 
-/// @title ProcureXFaucet
+/// @title SwiezFaucet
 /// @notice Hardened single-tx Devnet onboarding faucet with ReentrancyGuard and zero-address checks.
-contract ProcureXFaucet is ReentrancyGuard {
+contract SwiezFaucet is ReentrancyGuard {
     IMintableToken public immutable myrc;
     IMintableToken public immutable usdc;
     IMintableToken public immutable usdt;

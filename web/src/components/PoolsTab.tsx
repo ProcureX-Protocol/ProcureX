@@ -95,10 +95,18 @@ export function PoolsTab({
             poolAfterUsd) *
           100
         : 0;
-    const estPoints = Math.round(amt * 0.25 * selectedPool.pointsMultiplier);
-    const halfUsd = amt / 2;
-    const needA = halfUsd / getLiveTokenPriceUsd(selectedPool.tokenA);
-    const needB = halfUsd / getLiveTokenPriceUsd(selectedPool.tokenB);
+    const priceA = getLiveTokenPriceUsd(selectedPool.tokenA);
+    const priceB = getLiveTokenPriceUsd(selectedPool.tokenB);
+    const reserveAUsd = livePool ? livePool.reserveA * priceA : 0;
+    const reserveBUsd = livePool ? livePool.reserveB * priceB : 0;
+    const totalResUsd = reserveAUsd + reserveBUsd;
+    const resAPct = totalResUsd > 0 ? (reserveAUsd / totalResUsd) * 100 : 50;
+    const weightA = totalResUsd > 0 ? reserveAUsd / totalResUsd : 0.5;
+    const needA = (amt * weightA) / priceA;
+    const needB = (amt * (1 - weightA)) / priceB;
+    const protocolShareBps = livePool?.protocolFeeShareBps ?? 2000;
+    const lpSharePct = 100 - protocolShareBps / 100;
+    const protocolSharePct = protocolShareBps / 100;
     const insufficientAdd = Boolean(
       mode === "ADD" &&
         balances &&
@@ -110,11 +118,6 @@ export function PoolsTab({
       mode === "ADD"
         ? amt > 0 && !insufficientAdd
         : amt > 0 && Boolean(userPos) && amt <= (userPos?.usdValue ?? 0) + 1e-6;
-
-    const reserveAUsd = livePool ? livePool.reserveA * getLiveTokenPriceUsd(selectedPool.tokenA) : 0;
-    const reserveBUsd = livePool ? livePool.reserveB * getLiveTokenPriceUsd(selectedPool.tokenB) : 0;
-    const totalResUsd = reserveAUsd + reserveBUsd;
-    const resAPct = totalResUsd > 0 ? (reserveAUsd / totalResUsd) * 100 : 50;
 
     return (
       <div className="space-y-5">
@@ -149,7 +152,7 @@ export function PoolsTab({
                 </div>
 
                 <span className="rounded-full bg-accentSoft px-3 py-1 text-xs font-semibold text-accentText tabular-nums">
-                  {selectedPool.pointsMultiplier.toFixed(1)}× Points
+                  {lpSharePct}% to LPs
                 </span>
               </div>
 
@@ -240,7 +243,9 @@ export function PoolsTab({
                 <div className="flex items-center justify-between rounded-xl bg-inset px-4 py-3">
                   <span className="text-fgMuted">Fee Split</span>
                   <span className="font-medium text-accentText">
-                    80% LPs · 20% Protocol Flywheel
+                    {protocolShareBps === 0
+                      ? "100% LPs · Genesis Promo"
+                      : `${lpSharePct}% LPs · ${protocolSharePct}% Protocol Flywheel`}
                   </span>
                 </div>
               </div>
@@ -331,19 +336,17 @@ export function PoolsTab({
                 </span>
               </div>
               <div className="flex items-center justify-between">
-                <span className="text-fgMuted">Pioneer multiplier</span>
-                <span className="font-semibold text-accentText tabular-nums">
-                  {selectedPool.pointsMultiplier.toFixed(1)}×
+                <span className="text-fgMuted">Pool ratio</span>
+                <span className="font-medium text-fg tabular-nums">
+                  {resAPct.toFixed(1)}% / {(100 - resAPct).toFixed(1)}%
                 </span>
               </div>
-              {mode === "ADD" && amt > 0 && (
-                <div className="flex items-center justify-between">
-                  <span className="text-fgMuted">LP reference score</span>
-                  <span className="font-semibold text-fg tabular-nums">
-                    {estPoints.toLocaleString()} pts weight
-                  </span>
-                </div>
-              )}
+              <div className="flex items-center justify-between">
+                <span className="text-fgMuted">Fee split</span>
+                <span className="font-semibold text-accentText tabular-nums">
+                  {protocolShareBps === 0 ? "100% LPs" : `${lpSharePct}% / ${protocolSharePct}%`}
+                </span>
+              </div>
             </div>
 
             <button
@@ -472,10 +475,10 @@ export function PoolsTab({
           </button>
           <button
             type="button"
-            onClick={() => setSortBy("multiplier")}
-            className={`text-right transition hover:text-fg ${sortBy === "multiplier" ? "text-fg" : ""}`}
+            onClick={() => setSortBy("tvl")}
+            className={`text-right transition hover:text-fg ${sortBy === "tvl" ? "text-fg" : ""}`}
           >
-            Points
+            Curve
           </button>
           <span className="text-right">Your LP</span>
         </div>
@@ -499,7 +502,7 @@ export function PoolsTab({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-[14px] font-semibold text-fg">{pool.pairLabel}</span>
-                    {(pool.stableCurve || livePool?.isStableFX) && (
+                    {(livePool ? livePool.isStableFX : pool.stableCurve) && (
                       <span className="rounded-md bg-inset px-2 py-0.5 text-[10px] font-medium text-fgSecondary">
                         Stable FX · A={livePool?.ampA || 50}
                       </span>
@@ -532,8 +535,14 @@ export function PoolsTab({
               </div>
 
               <div className="hidden text-right md:block">
-                <span className="rounded-full bg-inset px-2.5 py-1 text-[11px] font-semibold text-fg tabular-nums">
-                  {pool.pointsMultiplier.toFixed(1)}×
+                <span className="rounded-full bg-inset px-2.5 py-1 text-[11px] font-medium text-fgSecondary">
+                  {livePool
+                    ? livePool.isStableFX
+                      ? `A=${livePool.ampA}`
+                      : "V2"
+                    : pool.stableCurve
+                      ? "Stable"
+                      : "V2"}
                 </span>
               </div>
 

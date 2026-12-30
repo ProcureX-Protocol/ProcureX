@@ -462,9 +462,15 @@ export function SwiezApp({
         setTxPending(true);
         const provider = await ensureReadyProvider();
         if (!provider || !address) return;
-        const halfUsd = usdAmount / 2;
-        const amtA = halfUsd / getLiveTokenPriceUsd(pool.tokenA);
-        const amtB = halfUsd / getLiveTokenPriceUsd(pool.tokenB);
+        const livePool = liveMetrics?.pools[pool.id];
+        const priceA = getLiveTokenPriceUsd(pool.tokenA);
+        const priceB = getLiveTokenPriceUsd(pool.tokenB);
+        const resAUsd = livePool ? livePool.reserveA * priceA : 0;
+        const resBUsd = livePool ? livePool.reserveB * priceB : 0;
+        const totalResUsd = resAUsd + resBUsd;
+        const weightA = totalResUsd > 0 ? resAUsd / totalResUsd : 0.5;
+        const amtA = (usdAmount * weightA) / priceA;
+        const amtB = (usdAmount * (1 - weightA)) / priceB;
         pushToast(`Approving & adding liquidity to ${pool.pairLabel}…`, "mono");
         const hash = await executeOnChainAddLiquidity(
           provider,
@@ -503,7 +509,7 @@ export function SwiezApp({
         setTxPending(false);
       }
     },
-    [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain]
+    [address, commitState, ensureReadyProvider, liveMetrics?.pools, pushToast, requireOnChainWallet, syncOnChain]
   );
 
   const handleRemoveLiquidity = useCallback(
@@ -519,9 +525,9 @@ export function SwiezApp({
         const provider = await ensureReadyProvider();
         if (!provider || !address) return;
         const totalPosUsd = userState.lpPositions[pool.id]?.usdValue ?? usdAmount;
-        const ratio = Math.min(1, usdAmount / Math.max(totalPosUsd, 1e-6));
-        const shareToBurn =
-          ratio >= 0.9999 ? userShares : BigInt(Math.floor(Number(userShares) * ratio));
+        const ratio = Math.min(1, Math.max(0, usdAmount / Math.max(totalPosUsd, 1e-6)));
+        const ratioBps = BigInt(Math.max(1, Math.min(10_000, Math.floor(ratio * 10_000))));
+        const shareToBurn = ratio >= 0.9999 ? userShares : (userShares * ratioBps) / 10_000n;
         if (shareToBurn <= 0n) {
           pushToast("Amount too small to remove", "danger");
           return;
@@ -596,7 +602,7 @@ export function SwiezApp({
         setTxPending(false);
       }
     },
-    [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain]
+    [address, commitState, ensureReadyProvider, liveMetrics?.pools, pushToast, requireOnChainWallet, syncOnChain]
   );
 
   const handleWithdrawVault = useCallback(
@@ -635,7 +641,7 @@ export function SwiezApp({
         setTxPending(false);
       }
     },
-    [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain]
+    [address, commitState, ensureReadyProvider, liveMetrics?.pools, pushToast, requireOnChainWallet, syncOnChain]
   );
 
   const handleCheckIn = useCallback(async () => {
@@ -712,7 +718,7 @@ export function SwiezApp({
         setTxPending(false);
       }
     },
-    [address, commitState, ensureReadyProvider, pushToast, requireOnChainWallet, syncOnChain]
+    [address, commitState, ensureReadyProvider, liveMetrics?.pools, pushToast, requireOnChainWallet, syncOnChain]
   );
 
   const handleCopyReferral = useCallback(() => {

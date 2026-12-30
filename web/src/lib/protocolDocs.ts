@@ -19,14 +19,14 @@ export function getDeployedContractsList(): DeployedContractEntry[] {
     if (addr) list.push({ group, label, note, address: addr });
   };
 
-  push("Core", "SwiezLaunchpad V2.9", "Multi-quote bonding curve, V3 instant pool, stock/RWA SSDID pairing, 2-hop/3-hop Zap", ONCHAIN_ADDRESSES.launchpad);
-  push("Core", "SwiezRouter", "Multi-hop FX and RWA swap router", ONCHAIN_ADDRESSES.router);
-  push("Core", "SwiezTreasuryAndPrize V2.9", "50/30/20 MYRC splitter with buybackAsset gate, vault eligibility & commit-reveal draw", ONCHAIN_ADDRESSES.treasuryPrize);
+  push("Core", "SwiezLaunchpad V2.10", "Multi-quote bonding curve, V3 instant pool, stock/RWA SSDID pairing, 2-hop/3-hop Zap with path compliance", ONCHAIN_ADDRESSES.launchpad);
+  push("Core", "SwiezRouter V2.10", "Multi-hop FX and RWA swap router with resolveZapPath & strict volume gating", ONCHAIN_ADDRESSES.router);
+  push("Core", "SwiezTreasuryAndPrize V2.10", "50/30/20 MYRC splitter with buybackAsset gate, strict commit-reveal draws & auto epoch advance", ONCHAIN_ADDRESSES.treasuryPrize);
   push("Core", "SwiezBuyback", "TWAP buyback and burn to 0xdead", ONCHAIN_ADDRESSES.buyback);
   push("Core", "SwiezPoolFactory", "Deploys LaunchToken ERC-20s and graduated constant product pools", ONCHAIN_ADDRESSES.poolFactory);
   push("Core", "ComplianceRegistry", "ERC-3643 / SSDID identity registry", ONCHAIN_ADDRESSES.registry);
   push("Core", "SwiezFaucet", "Devnet test token pack faucet", ONCHAIN_ADDRESSES.faucet);
-  push("Core", "SwiezPioneer V2", "Volume-gated points, daily streaks & anti-Sybil real-activity referrals", ONCHAIN_ADDRESSES.pioneer);
+  push("Core", "SwiezPioneer V2.10", "Volume-gated swap points, daily streaks & anti-Sybil real-activity referrals", ONCHAIN_ADDRESSES.pioneer);
   push("Core", "WTTT", "Wrapped native TTT", ONCHAIN_ADDRESSES.wttt);
 
   for (const t of TOKEN_LIST) {
@@ -59,7 +59,7 @@ export function buildLlmsTxt(origin: string): string {
   const lines = [
     "# Swiez",
     "",
-    "> Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, 1:1 principal protected No Loss Prize Vaults, and V2.9 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) launchpad on TEIZA NEXA Devnet.",
+    "> Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, 1:1 principal protected No Loss Prize Vaults, and V2.10 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) launchpad on TEIZA NEXA Devnet.",
     "",
     "## Network",
     `- Name: ${TEIZA_NEXA_DEVNET.name}`,
@@ -77,7 +77,7 @@ export function buildLlmsTxt(origin: string): string {
     `- [Leaderboard API](${base}/api/leaderboard): Live on-chain Pioneer Season 1 scores`,
     "",
     "## Core Contracts (TEIZA NEXA Devnet)",
-    `- SwiezLaunchpad V2.9: ${ONCHAIN_ADDRESSES.launchpad ?? "not configured"}`,
+    `- SwiezLaunchpad V2.10: ${ONCHAIN_ADDRESSES.launchpad ?? "not configured"}`,
     `- SwiezRouter: ${ONCHAIN_ADDRESSES.router ?? "not configured"}`,
     `- SwiezTreasuryAndPrize: ${ONCHAIN_ADDRESSES.treasuryPrize ?? "not configured"}`,
     `- SwiezBuyback: ${ONCHAIN_ADDRESSES.buyback ?? "not configured"}`,
@@ -89,9 +89,9 @@ export function buildLlmsTxt(origin: string): string {
     "- get_protocol_overview: Network info, live TVL, prize pool, buyback burn stats, and deployed addresses",
     "- list_pools: Live pool reserves, StableFX A=50 flags, fee bps, and ERC-3643 tiers",
     "- quote_swap: Live on-chain quote from SwiezRouter.quoteExactIn",
-    "- list_launches: Live V2.9 multi-quote bonding curve and V3 instant pool token launches",
+    "- list_launches: Live V2.10 multi-quote bonding curve and V3 instant pool token launches",
     "- get_token_details: Live token spot state, graduation progress, LP reserves, and optional buy/sell quotes",
-    "- build_unsigned_tx: Encodes unsigned calldata (to, data, value) for swaps, launch trades, or vault deposits",
+    "- build_unsigned_tx: Encodes unsigned calldata (to, data, value) for swaps, LP add/remove, launches, creator fee claims, or vault deposit/withdraw",
   ];
   return lines.join("\n");
 }
@@ -104,7 +104,7 @@ export function buildLlmsFullTxt(origin: string): string {
     "# Swiez Full Protocol Specification",
     "",
     "## Overview",
-    "Swiez combines a Ringgit StableSwap FX engine (MYRC/USDC and MYRC/USDT with amplification A=50), dual mode Permissionless and ERC-3643/SSDID pools, Shariah aligned 1:1 principal protected No Loss Prize Vaults, a 50/30/20 Treasury/Prize/Buyback revenue flywheel with buybackAsset gating (non-MYRC routes 70% Treasury / 30% Prize / 0% Buyback), and a V2.9 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) bonding curve + V3 instant locked pool launchpad on TEIZA NEXA.",
+    "Swiez combines a Ringgit StableSwap FX engine (MYRC/USDC and MYRC/USDT with amplification A=50), dual mode Permissionless and ERC-3643/SSDID pools, Shariah aligned 1:1 principal protected per-epoch TWAB No Loss Prize Vaults, a 50/30/20 Treasury/Prize/Buyback revenue flywheel with buybackAsset gating (non-MYRC routes 70% Treasury / 30% Prize / 0% Buyback), and a V2.10 multi-quote (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks) bonding curve + V3 instant locked pool launchpad on TEIZA NEXA.",
     "",
     "## Network",
     `- Name: ${TEIZA_NEXA_DEVNET.name}`,
@@ -135,7 +135,7 @@ export function buildLlmsFullTxt(origin: string): string {
         `- ${v.id} (${v.name}, ${v.symbol}): asset=${v.asset}, prizeMultiplier=${v.prizeMultiplier}x, compliance=${v.complianceMode}, address=${ONCHAIN_ADDRESSES.vaults[v.id] ?? "n/a"}`
     ),
     "",
-    "## Launchpad V2.8 Multi-Quote & Stock/RWA Pairing Mechanics",
+    "## Launchpad V2.10 Multi-Quote & Stock/RWA Pairing Mechanics",
     "- Supported quote assets (whitelisted via configureQuoteAsset): MYRC (18 dec), USDC (6 dec), TEIZA (18 dec), SUKUK (18 dec, SSDID), XAUm (18 dec, SSDID), plus future tokenized stocks",
     "- Total supply: 1,000,000 fixed immutable ERC-20 tokens (18 decimals) deployed via SwiezPoolFactory",
     "- Immutable per-launch curve snapshots: virtualQuote and graduationTarget locked at creation",
@@ -164,25 +164,28 @@ export function buildLlmsFullTxt(origin: string): string {
     "## Key Solidity Signatures",
     "- Router: quoteExactIn(address[] path, uint256 amountIn) returns (uint256 amountOut, uint256 totalFeeBps)",
     "- Router: swapExactIn(address[] path, uint256 amountIn, uint256 minAmountOut, address recipient, uint256 deadline) returns (uint256 amountOut)",
-    "- Launchpad: getSupportedQuotes() returns (address[])",
+    "- Launchpad: getSupportedQuotes() returns (address[] quotes, QuoteConfig[] configs)",
     "- Launchpad: getLaunches(uint256 offset, uint256 limit) returns (LaunchInfo[])",
     "- Launchpad: getLaunch(address token) returns (LaunchInfo)",
-    "- Launchpad: launchAndBuyWithQuote(address quoteToken, string name, string symbol, string metadataURI, address creatorFeeRecipient, uint256 initialQuoteIn, uint256 minTokensOut, uint256 deadline) returns (address token)",
-    "- Launchpad: launchInstantPoolWithQuote(address quoteToken, string name, string symbol, string metadataURI, address creatorFeeRecipient, uint256 initialQuoteLiquidity, uint256 deadline) returns (address token, address pool)",
+    "- Launchpad: launchAndBuyWithQuote(address quoteToken, string name, string symbol, string metadataURI, address feeRecipient, uint256 initialBuyQuote, uint256 deadline) returns (address token, uint256 tokensBought)",
+    "- Launchpad: launchInstantPoolWithQuote(address quoteToken, string name, string symbol, string metadataURI, address feeRecipient, uint256 initialQuoteLiquidity, uint256 deadline) returns (address token, address poolAddr)",
     "- Launchpad: quoteBuy(address token, uint256 quoteIn) returns (uint256 tokensOut, uint256 feeQuote)",
     "- Launchpad: quoteSell(address token, uint256 tokensIn) returns (uint256 quoteOut, uint256 feeQuote)",
     "- Launchpad: buy(address token, uint256 quoteIn, uint256 minTokensOut, uint256 deadline)",
     "- Launchpad: sell(address token, uint256 tokensIn, uint256 minQuoteOut, uint256 deadline)",
-    "- Launchpad: buyWithToken(address tokenIn, address launchToken, uint256 amountIn, uint256 minQuoteFromZap, uint256 minTokensOut, uint256 deadline)",
-    "- Launchpad: sellToToken(address launchToken, address tokenOut, uint256 tokensIn, uint256 minQuoteFromZap, uint256 minTokenOut, uint256 deadline)",
+    "- Launchpad: buyWithToken(address tokenIn, address launchTokenAddr, uint256 amountIn, uint256 minQuoteFromZap, uint256 minTokensOut, uint256 deadline)",
+    "- Launchpad: sellToToken(address launchTokenAddr, address tokenOut, uint256 tokensIn, uint256 minTokenOut, uint256 deadline)",
     "- Launchpad: claimCreatorFeesFor(address quoteToken) returns (uint256 amount)",
     "- GraduatedPool: swap(address tokenIn, uint256 amountIn, uint256 minAmountOut, address recipient, uint256 deadline)",
     "- GraduatedPool: addLiquidity(uint256 tokenDesired, uint256 myrcDesired, uint256 minToken, uint256 minMyrc, address recipient, uint256 deadline)",
     "- GraduatedPool: removeLiquidity(uint256 shareAmount, uint256 minToken, uint256 minMyrc, address recipient, uint256 deadline)",
+    "- GraduatedPool: claimCreatorFees() returns (uint256 amt)",
     "- Vault: deposit(uint256 amount, uint256 minShares, uint256 deadline)",
     "- Vault: withdraw(uint256 shares, uint256 deadline)",
     "- Vault: isDrawEligible(address user) returns (bool)",
+    "- Vault: currentEpochTicketSeconds(address user) returns (uint256)",
     "- Vault: currentTicketSeconds(address user) returns (uint256)",
+    "- Pool: setFxScale(uint256 newScaleA, uint256 newScaleB)",
     "- TreasuryAndPrize: distribute(address token)",
     "- TreasuryAndPrize: commitDrawSeed(address token, bytes32 secretHash)",
     "- TreasuryAndPrize: drawWeeklyWinnerWithReveal(address token, address winner, bytes32 secret)",

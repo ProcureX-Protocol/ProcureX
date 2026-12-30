@@ -32,7 +32,10 @@ interface IGradPoolFactory {
 }
 
 interface ICoreRouter {
-    function getPool(address tokenA, address tokenB) external view returns (address);
+    function resolveZapPath(address fromToken, address toToken, address hubToken)
+        external
+        view
+        returns (address[] memory path, bool complianceReq);
     function swapExactIn(
         address[] calldata path,
         uint256 amountIn,
@@ -42,16 +45,16 @@ interface ICoreRouter {
     ) external returns (uint256 amountOut);
 }
 
-/// @title ProcureXLaunchpad (V2.8 Multi-Quote & Stock/RWA Pairing)
+/// @title SwiezLaunchpad (V2.8 Multi-Quote & Stock/RWA Pairing)
 /// @notice Self-contained Pons-grade launchpad on TEIZA NEXA (zero Uniswap dependency):
 ///         1. Whitelisted multi-quote pairing (MYRC, USDC, TEIZA, SUKUK, XAUm, future tokenized stocks)
 ///         2. Per-launch immutable curve snapshots (owner config edits never distort active curves)
 ///         3. 70% Creator / 30% Protocol quote-only fee split paid strictly in the paired quote asset
 ///         4. Optional ERC-3643 / SSDID compliance gating enforced end-to-end on regulated RWAs & stocks
 ///         5. 60s anti-snipe fee decay (5% -> 1%), cumulative 5% opening wallet cap, 0.00% graduation drop
-///         6. Atomic 2-hop & 3-hop Zaps via ProcureXRouter (with minQuoteFromZap MEV guard)
+///         6. Atomic 2-hop & 3-hop Zaps via SwiezRouter (with minQuoteFromZap MEV guard)
 ///         7. Dual mode: Bonding Curve (V2) OR Instant Locked Pool (V3) with LP burned to 0xdead
-contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
+contract SwiezLaunchpad is Ownable2Step, ReentrancyGuard {
     address public immutable myrc;
     address public immutable treasuryPrize;
     IGradPoolFactory public immutable poolFactory;
@@ -170,9 +173,19 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 lockedLpShares
     );
 
+    error LaunchpadErr(uint8 code);
+
+    function _req(bool ok, uint8 code) internal pure {
+        if (!ok) revert LaunchpadErr(code);
+    }
+
     modifier ensureDeadline(uint256 deadline) {
-        require(block.timestamp <= deadline, "DEADLINE_EXPIRED");
+        _checkDeadline(deadline);
         _;
+    }
+
+    function _checkDeadline(uint256 deadline) internal view {
+        require(block.timestamp <= deadline, "DEADLINE_EXPIRED");
     }
 
     constructor(
@@ -182,12 +195,12 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         address _router,
         address _complianceRegistry
     ) {
-        require(
+        _req(
             _myrc != address(0) &&
                 _treasuryPrize != address(0) &&
                 _poolFactory != address(0) &&
                 _router != address(0),
-            "ZERO_ADDRESS"
+            1
         );
         myrc = _myrc;
         treasuryPrize = _treasuryPrize;
@@ -227,12 +240,12 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 launchFee,
         uint256 maxLaunchFee
     ) internal {
-        require(quoteToken != address(0), "ZERO_ADDRESS");
+        _req(quoteToken != address(0), 1);
         require(decimals_ >= 6 && decimals_ <= 18, "INVALID_DECIMALS");
-        require(bytes(symbol_).length > 0 && bytes(symbol_).length <= 16, "INVALID_SYMBOL");
+        _req(bytes(symbol_).length > 0 && bytes(symbol_).length <= 16, 17);
         require(virtualQuote > 0 && graduationTarget >= virtualQuote, "INVALID_CURVE_PARAMS");
-        require(maxCreatorBuy <= graduationTarget / 2, "INVALID_CREATOR_CAP");
-        require(minInstantLiquidity > 0, "INVALID_MIN_LIQUIDITY");
+        _req(maxCreatorBuy <= graduationTarget / 2, 15);
+        _req(minInstantLiquidity > 0, 14);
         require(maxLaunchFee > 0 && launchFee <= maxLaunchFee, "INVALID_LAUNCH_FEE");
         if (complianceGated) {
             require(complianceRegistry != address(0), "ZERO_REGISTRY");
@@ -294,13 +307,13 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
     }
 
     function setQuoteEnabled(address quoteToken, bool enabled) external onlyOwner {
-        require(isRegisteredQuote[quoteToken], "QUOTE_NOT_REGISTERED");
+        _req(isRegisteredQuote[quoteToken], 13);
         _quoteConfigs[quoteToken].enabled = enabled;
         emit QuoteAssetEnabledUpdated(quoteToken, enabled);
     }
 
     function setLaunchFee(uint256 newFeeMyrc) external onlyOwner {
-        require(newFeeMyrc <= MAX_LAUNCH_FEE_MYRC, "FEE_TOO_HIGH");
+        _req(newFeeMyrc <= MAX_LAUNCH_FEE_MYRC, 22);
         launchFeeMyrc = newFeeMyrc;
         _quoteConfigs[myrc].launchFee = newFeeMyrc;
         emit LaunchFeeUpdated(newFeeMyrc);
@@ -331,10 +344,10 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
 
     function updateCreatorFeeRecipient(address token, address newRecipient) external {
         LaunchInfo storage info = _launches[token];
-        require(info.token != address(0), "UNKNOWN_TOKEN");
-        require(!info.graduated, "UPDATE_ON_GRADUATED_POOL");
+        _req(info.token != address(0), 2);
+        _req(!info.graduated, 11);
         require(msg.sender == info.creatorFeeRecipient, "ONLY_CREATOR_RECIPIENT");
-        require(newRecipient != address(0), "ZERO_ADDRESS");
+        _req(newRecipient != address(0), 1);
         if (info.complianceGated) _requireCompliant(newRecipient);
         address prev = info.creatorFeeRecipient;
         info.creatorFeeRecipient = newRecipient;
@@ -351,10 +364,6 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
 
     function getLaunches(uint256 offset, uint256 limit) external view returns (LaunchInfo[] memory) {
         return _getLaunches(offset, limit);
-    }
-
-    function getAllLaunches() external view returns (LaunchInfo[] memory) {
-        return _getLaunches(0, 100);
     }
 
     function _getLaunches(uint256 offset, uint256 limit) internal view returns (LaunchInfo[] memory list) {
@@ -470,14 +479,48 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         string calldata symbol_,
         string calldata metadataURI_
     ) internal pure {
-        require(bytes(name_).length > 0 && bytes(name_).length <= 48, "INVALID_NAME");
-        require(bytes(symbol_).length > 0 && bytes(symbol_).length <= 12, "INVALID_SYMBOL");
-        require(bytes(metadataURI_).length <= 280, "INVALID_METADATA");
+        _req(bytes(name_).length > 0 && bytes(name_).length <= 48, 18);
+        _req(bytes(symbol_).length > 0 && bytes(symbol_).length <= 12, 17);
+        _req(bytes(metadataURI_).length <= 280, 16);
     }
 
     function _swapApprove(address tokenAddr, address spender, uint256 amount) internal {
         SafeTransferLib.safeApprove(tokenAddr, spender, 0);
         if (amount > 0) SafeTransferLib.safeApprove(tokenAddr, spender, amount);
+    }
+
+    function _initLaunchInfo(
+        address token,
+        address quoteToken,
+        address feeRecipient_,
+        string calldata name_,
+        string calldata symbol_,
+        string calldata metadataURI_,
+        QuoteConfig storage cfg,
+        bool v3Instant,
+        address gradPool
+    ) internal {
+        LaunchInfo storage info = _launches[token];
+        info.token = token;
+        info.quoteToken = quoteToken;
+        info.creator = msg.sender;
+        info.creatorFeeRecipient = feeRecipient_;
+        info.name = name_;
+        info.symbol = symbol_;
+        info.metadataURI = metadataURI_;
+        info.virtualQuote = cfg.virtualQuote;
+        info.graduationTarget = cfg.graduationTarget;
+        info.complianceGated = cfg.complianceGated;
+        info.createdAt = uint64(block.timestamp);
+        if (v3Instant) {
+            info.graduated = true;
+            info.v3Instant = true;
+            info.graduatedPool = gradPool;
+        } else {
+            info.tokensRemaining = CURVE_SUPPLY;
+        }
+        allLaunches.push(token);
+        emit TokenLaunched(token, quoteToken, msg.sender, feeRecipient_, name_, symbol_, metadataURI_, v3Instant);
     }
 
     function _launchInstantPoolWithQuote(
@@ -517,24 +560,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         _swapApprove(token, poolAddr, 0);
         _swapApprove(quoteToken, poolAddr, 0);
 
-        LaunchInfo storage info = _launches[token];
-        info.token = token;
-        info.quoteToken = quoteToken;
-        info.creator = msg.sender;
-        info.creatorFeeRecipient = recipient;
-        info.name = name_;
-        info.symbol = symbol_;
-        info.metadataURI = metadataURI_;
-        info.virtualQuote = cfg.virtualQuote;
-        info.graduationTarget = cfg.graduationTarget;
-        info.graduated = true;
-        info.v3Instant = true;
-        info.complianceGated = cfg.complianceGated;
-        info.graduatedPool = poolAddr;
-        info.createdAt = uint64(block.timestamp);
-        allLaunches.push(token);
-
-        emit TokenLaunched(token, quoteToken, msg.sender, recipient, name_, symbol_, metadataURI_, true);
+        _initLaunchInfo(token, quoteToken, recipient, name_, symbol_, metadataURI_, cfg, true, poolAddr);
         emit TokenGraduated(token, poolAddr, recQuote, TOTAL_SUPPLY, lockedShares);
     }
 
@@ -544,9 +570,9 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         returns (uint256 tokensOut, uint256 feeQuote)
     {
         LaunchInfo storage info = _launches[token];
-        require(info.token != address(0), "UNKNOWN_TOKEN");
-        require(!info.graduated, "ALREADY_GRADUATED");
-        require(quoteIn > 0, "ZERO_INPUT");
+        _req(info.token != address(0), 2);
+        _req(!info.graduated, 3);
+        _req(quoteIn > 0, 4);
 
         uint256 activeBps = currentBuyFeeBps(token);
         feeQuote = (quoteIn * activeBps + BPS_DENOMINATOR - 1) / BPS_DENOMINATOR;
@@ -573,9 +599,9 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         returns (uint256 quoteOut, uint256 feeQuote)
     {
         LaunchInfo storage info = _launches[token];
-        require(info.token != address(0), "UNKNOWN_TOKEN");
-        require(!info.graduated, "ALREADY_GRADUATED");
-        require(tokensIn > 0, "ZERO_INPUT");
+        _req(info.token != address(0), 2);
+        _req(!info.graduated, 3);
+        _req(tokensIn > 0, 4);
 
         uint256 vQuote = info.virtualQuote + info.realQuote;
         uint256 vTokens = info.tokensRemaining + LP_RESERVE_SUPPLY;
@@ -594,35 +620,13 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         returns (uint256 tokensOut)
     {
         LaunchInfo storage info = _launches[token];
-        require(info.token != address(0), "UNKNOWN_TOKEN");
-        require(!info.graduated, "ALREADY_GRADUATED");
+        _req(info.token != address(0), 2);
+        _req(!info.graduated, 3);
         if (info.complianceGated) _requireCompliant(msg.sender);
         return _buyCurve(info, msg.sender, msg.sender, quoteIn, minTokensOut, false);
     }
 
-    function _buildZapPath(address fromToken, address toToken) internal view returns (address[] memory path) {
-        if (router.getPool(fromToken, toToken) != address(0)) {
-            path = new address[](2);
-            path[0] = fromToken;
-            path[1] = toToken;
-            return path;
-        }
-        if (
-            fromToken != myrc &&
-            toToken != myrc &&
-            router.getPool(fromToken, myrc) != address(0) &&
-            router.getPool(myrc, toToken) != address(0)
-        ) {
-            path = new address[](3);
-            path[0] = fromToken;
-            path[1] = myrc;
-            path[2] = toToken;
-            return path;
-        }
-        revert("NO_ZAP_ROUTE");
-    }
-
-    /// @notice Atomic 2-hop or 3-hop Zap: tokenIn -> quoteToken (via ProcureXRouter) -> curve or graduated pool.
+    /// @notice Atomic 2-hop or 3-hop Zap: tokenIn -> quoteToken (via SwiezRouter) -> curve or graduated pool.
     function buyWithToken(
         address tokenIn,
         address launchTokenAddr,
@@ -632,16 +636,17 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 deadline
     ) external nonReentrant ensureDeadline(deadline) returns (uint256 tokensOut) {
         LaunchInfo storage info = _launches[launchTokenAddr];
-        require(info.token != address(0), "UNKNOWN_TOKEN");
+        _req(info.token != address(0), 2);
         address qToken = info.quoteToken;
-        require(tokenIn != address(0) && tokenIn != qToken, "USE_BUY_FOR_QUOTE");
-        require(amountIn > 0, "ZERO_INPUT");
-        require(minQuoteFromZap > 0, "ZERO_MIN_QUOTE");
+        _req(tokenIn != address(0) && tokenIn != qToken, 5);
+        _req(amountIn > 0, 4);
+        _req(minQuoteFromZap > 0, 6);
         if (info.complianceGated) _requireCompliant(msg.sender);
 
-        uint256 receivedIn = _pullExact(tokenIn, msg.sender, amountIn);
+        (address[] memory path, bool reqComp) = router.resolveZapPath(tokenIn, qToken, myrc);
+        if (reqComp) _requireCompliant(msg.sender);
 
-        address[] memory path = _buildZapPath(tokenIn, qToken);
+        uint256 receivedIn = _pullExact(tokenIn, msg.sender, amountIn);
 
         _swapApprove(tokenIn, address(router), receivedIn);
 
@@ -649,7 +654,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         router.swapExactIn(path, receivedIn, minQuoteFromZap, address(this), deadline);
         _swapApprove(tokenIn, address(router), 0);
         uint256 quoteReceived = SafeTransferLib.balanceOf(qToken, address(this)) - qBefore;
-        require(quoteReceived >= minQuoteFromZap, "ZAP_SLIPPAGE");
+        _req(quoteReceived >= minQuoteFromZap, 7);
 
         if (info.graduated) {
             _swapApprove(qToken, info.graduatedPool, quoteReceived);
@@ -669,9 +674,9 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         returns (uint256 quoteOut)
     {
         LaunchInfo storage info = _launches[token];
-        require(info.token != address(0), "UNKNOWN_TOKEN");
-        require(!info.graduated, "ALREADY_GRADUATED");
-        require(tokensIn > 0, "ZERO_INPUT");
+        _req(info.token != address(0), 2);
+        _req(!info.graduated, 3);
+        _req(tokensIn > 0, 4);
         if (info.complianceGated) _requireCompliant(msg.sender);
 
         uint256 receivedTokens = _pullExact(token, msg.sender, tokensIn);
@@ -688,13 +693,14 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 deadline
     ) external nonReentrant ensureDeadline(deadline) returns (uint256 amountOut) {
         LaunchInfo storage info = _launches[launchTokenAddr];
-        require(info.token != address(0), "UNKNOWN_TOKEN");
+        _req(info.token != address(0), 2);
         address qToken = info.quoteToken;
-        require(tokenOut != address(0) && tokenOut != qToken, "USE_SELL_FOR_QUOTE");
-        require(tokensIn > 0, "ZERO_INPUT");
+        _req(tokenOut != address(0) && tokenOut != qToken, 8);
+        _req(tokensIn > 0, 4);
         if (info.complianceGated) _requireCompliant(msg.sender);
 
-        address[] memory path = _buildZapPath(qToken, tokenOut);
+        (address[] memory path, bool reqComp) = router.resolveZapPath(qToken, tokenOut, myrc);
+        if (reqComp) _requireCompliant(msg.sender);
 
         uint256 receivedTokens = _pullExact(launchTokenAddr, msg.sender, tokensIn);
 
@@ -708,7 +714,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         } else {
             quoteOut = _sellCurveFromHeldTokens(info, msg.sender, receivedTokens, 1, address(this));
         }
-        require(quoteOut > 0, "ZERO_ZAP_OUTPUT");
+        _req(quoteOut > 0, 9);
 
         _swapApprove(qToken, address(router), quoteOut);
 
@@ -728,10 +734,10 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 vTokens = info.tokensRemaining + LP_RESERVE_SUPPLY;
         uint256 grossOut = FullMath.mulDiv(vQuote, receivedTokens, vTokens + receivedTokens);
         if (grossOut > info.realQuote) grossOut = info.realQuote;
-        require(grossOut > 0, "INSUFFICIENT_QUOTE_RESERVE");
+        _req(grossOut > 0, 10);
 
         uint256 feeQuote = (grossOut * BASE_FEE_BPS + BPS_DENOMINATOR - 1) / BPS_DENOMINATOR;
-        require(grossOut > feeQuote, "DUST_OUTPUT");
+        _req(grossOut > feeQuote, 20);
         quoteOut = grossOut - feeQuote;
         require(quoteOut >= minQuoteOut, "SLIPPAGE_EXCEEDED");
 
@@ -756,7 +762,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 balBefore = SafeTransferLib.balanceOf(quoteToken, address(this));
         SafeTransferLib.safeTransferFrom(quoteToken, payer, address(this), fee);
         uint256 rec = SafeTransferLib.balanceOf(quoteToken, address(this)) - balBefore;
-        require(rec >= fee, "INSUFFICIENT_LAUNCH_FEE");
+        _req(rec >= fee, 12);
         SafeTransferLib.safeTransfer(quoteToken, treasuryPrize, rec);
     }
 
@@ -765,14 +771,14 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
     }
 
     function claimCreatorFeesFor(address quoteToken) external nonReentrant returns (uint256 amt) {
-        require(isRegisteredQuote[quoteToken], "QUOTE_NOT_REGISTERED");
+        _req(isRegisteredQuote[quoteToken], 13);
         return _claimCreatorFeesFor(quoteToken);
     }
 
     function _claimCreatorFeesFor(address quoteToken) internal returns (uint256 amt) {
         if (_quoteConfigs[quoteToken].complianceGated) _requireCompliant(msg.sender);
         amt = claimableCreatorFeesByToken[msg.sender][quoteToken];
-        require(amt > 0, "NO_FEES");
+        _req(amt > 0, 23);
         claimableCreatorFeesByToken[msg.sender][quoteToken] = 0;
         SafeTransferLib.safeTransfer(quoteToken, msg.sender, amt);
         emit CreatorFeesClaimedByToken(msg.sender, quoteToken, amt);
@@ -785,7 +791,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 balBefore = SafeTransferLib.balanceOf(tokenAddr, address(this));
         SafeTransferLib.safeTransferFrom(tokenAddr, from, address(this), amount);
         rec = SafeTransferLib.balanceOf(tokenAddr, address(this)) - balBefore;
-        require(rec > 0, "ZERO_RECEIVED");
+        _req(rec > 0, 21);
     }
 
     function _launchCurve(
@@ -806,22 +812,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         _collectLaunchFee(quoteToken, cfg.launchFee, msg.sender);
 
         token = poolFactory.createLaunchToken(name_, symbol_, TOTAL_SUPPLY, address(this));
-        LaunchInfo storage info = _launches[token];
-        info.token = token;
-        info.quoteToken = quoteToken;
-        info.creator = msg.sender;
-        info.creatorFeeRecipient = feeRecipient_;
-        info.name = name_;
-        info.symbol = symbol_;
-        info.metadataURI = metadataURI_;
-        info.virtualQuote = cfg.virtualQuote;
-        info.graduationTarget = cfg.graduationTarget;
-        info.tokensRemaining = CURVE_SUPPLY;
-        info.complianceGated = cfg.complianceGated;
-        info.createdAt = uint64(block.timestamp);
-        allLaunches.push(token);
-
-        emit TokenLaunched(token, quoteToken, msg.sender, feeRecipient_, name_, symbol_, metadataURI_, false);
+        _initLaunchInfo(token, quoteToken, feeRecipient_, name_, symbol_, metadataURI_, cfg, false, address(0));
     }
 
     function _buyCurve(
@@ -832,7 +823,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 minTokensOut,
         bool exemptAntiSnipe
     ) internal returns (uint256 tokensOut) {
-        require(quoteIn > 0, "ZERO_INPUT");
+        _req(quoteIn > 0, 4);
         uint256 receivedIn = _pullExact(info.quoteToken, payer, quoteIn);
         return _buyCurveFromHeldQuote(info, recipient, receivedIn, minTokensOut, exemptAntiSnipe);
     }
@@ -847,7 +838,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         address qToken = info.quoteToken;
         uint256 activeBps = exemptAntiSnipe ? BASE_FEE_BPS : currentBuyFeeBps(info.token);
         uint256 feeQuote = (receivedIn * activeBps + BPS_DENOMINATOR - 1) / BPS_DENOMINATOR;
-        require(receivedIn > feeQuote, "DUST_INPUT");
+        _req(receivedIn > feeQuote, 19);
         uint256 netIn = receivedIn - feeQuote;
         uint256 usedGross = receivedIn;
         uint256 refundQuote = 0;
@@ -865,7 +856,7 @@ contract ProcureXLaunchpad is Ownable2Step, ReentrancyGuard {
         uint256 vQuote = info.virtualQuote + info.realQuote;
         uint256 vTokens = info.tokensRemaining + LP_RESERVE_SUPPLY;
         tokensOut = FullMath.mulDiv(vTokens, netIn, vQuote + netIn);
-        require(tokensOut > 0 && tokensOut <= info.tokensRemaining, "INSUFFICIENT_CURVE_TOKENS");
+        _req(tokensOut > 0 && tokensOut <= info.tokensRemaining, 24);
         require(tokensOut >= minTokensOut, "SLIPPAGE_EXCEEDED");
 
         if (!exemptAntiSnipe && block.timestamp < info.createdAt + ANTI_SNIPE_DURATION) {

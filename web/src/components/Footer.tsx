@@ -166,7 +166,7 @@ export function Footer({ onSelectTab }: FooterProps) {
         </div>
 
         <div className="mt-12 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-inset/80 px-4 py-3 text-xs text-fgMuted">
-          <span>Swiez · V2.9 on TEIZA NEXA · Zero custody · Liquidity locked at 0xdead</span>
+          <span>Swiez · V2.10 on TEIZA NEXA · Zero custody · Liquidity locked at 0xdead</span>
           <span>Built for TEIZA</span>
         </div>
       </div>

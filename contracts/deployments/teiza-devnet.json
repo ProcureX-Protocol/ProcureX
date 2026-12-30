@@ -1,35 +1,35 @@
-﻿{
-    "version":  "v2.9",
-    "chainId":  36854461,
-    "rpcUrl":  "https://rpc.devnet.teiza.com",
-    "tokens":  {
-                   "MYRC":  "0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e",
-                   "USDC":  "0x00F91c83935292fDbECB12bcB8F9eb5CF9aDf539",
-                   "USDT":  "0xba499b4d337027a159aa16EDA9d57c70358db8fc",
-                   "TEIZA":  "0x9b4C84BB733764d087c8E8380619C3d85c87eD8b",
-                   "SUKUK":  "0x10046967C7a32AFc65D37f5E9a76D37790486eB3",
-                   "XAUm":  "0x763683Cf565f6b7e657BbDcbC67e516d492BEFC8"
-               },
-    "wttt":  "0xa4C297d79Cd86b538AfC55Cf1AF0cca3C4DE550F",
-    "registry":  "0xa2aF56b83e5dBd49A9a4B67AB9d9079E842D06f5",
-    "faucet":  "0xD381b98d61A726bBFdED3d45d6a211102F81B304",
-    "pioneer":  "0x659Cc65b9B15Cf06571aeF10b2E9E1449ABD879C",
-    "router":  "0xD496f6FF5244c48940CFb32DAde0B57E657f6f3c",
-    "pools":  {
-                  "myrc-usdc":  "0x581f447920D7e8E34e3F7CC5C84FAC913C314fEF",
-                  "myrc-usdt":  "0xB47bDC8a47c8EC55477468d995759aD3f2a69400",
-                  "teiza-myrc":  "0xcCf5AD8f46740F5445f5A263Cb1f9bA569595277",
-                  "teiza-usdc":  "0x856F18b8A564e5F14D342817A3A7DFccce94BC49",
-                  "sukuk-myrc":  "0xD384c10851878A9695dE59D339127cB4B562949f",
-                  "xaum-myrc":  "0xF266fDd109738cAC5aB98dD732D19c1bC680c910"
-              },
-    "vaults":  {
-                   "myrc-sovereign-vault":  "0x5e295024deF7cf3439a5859c794f4258869Eab7a",
-                   "tokenized-sukuk-vault":  "0x35f3579CFE956f5d0abe9Be7373846333c6edF82",
-                   "xaum-gold-vault":  "0x1bC37dbEC8A1a00a0B117fa1A4aB44F8366e9E0f"
-               },
-    "treasuryPrize":  "0xE4dac5B4a39dB0C1CbeA4750b3734903aa6068e6",
-    "poolFactory":  "0x340f63E987AEd10cef9D74127f4f1cd7243fc2c4",
-    "launchpad":  "0x7891F8592BAfA17f2480b55EbF0f610a56f35a2c",
-    "buyback":  "0x5375061A77cF15931aDF6Ec3078138cE61D42E19"
+{
+  "version": "v2.10",
+  "chainId": 36854461,
+  "rpcUrl": "https://rpc.devnet.teiza.com",
+  "tokens": {
+    "MYRC": "0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e",
+    "USDC": "0x7aeA1196116718Eb1b9dB91CeFBE952E13575c78",
+    "USDT": "0x97b3dfc0029BdF878dC0FE2c0196C06eB0db6d97",
+    "TEIZA": "0x7Bd811f905f9F366c2fc07253f5914539975118f",
+    "SUKUK": "0x6FdaeC608892735d4a6026690066ABA6d9a1B236",
+    "XAUm": "0xA971527B4a2a6c483dCE3dDdA3933A48be9a7027"
+  },
+  "wttt": "0x96531caC800b0Cd3281812e370024dc4eF44DB08",
+  "registry": "0xDa11365b7bDC8c686C04c1797826Afc77084218A",
+  "faucet": "0x7CA89fC349ABD66cf0CbF16A587B95FF411EbEFa",
+  "pioneer": "0x8F90654015C399EE541e95A695243f833E8DB955",
+  "router": "0x8B526AA533e77658b3A57c2bE1F2501cd58373fa",
+  "treasuryPrize": "0x95dA7E8F38D1b096F3251A57b2955be13cf9e5d5",
+  "buyback": "0x3D1058e3A8A909B1c349740fe7943CC0c2985B51",
+  "poolFactory": "0x1049749Cb4976cCcE460310a93895687bEB515CA",
+  "launchpad": "0xeC6f78Ca88629dAE99e9Ad4d7c3893905ec87be1",
+  "pools": {
+    "myrc-usdc": "0x4c5A7aac50F87A0fADa57133f7709076b11a87D6",
+    "myrc-usdt": "0x88f25F638Bd8ca74A7262BE3Be4b656D684F1516",
+    "teiza-myrc": "0x1AbDCaFcDFF4b978E6F450ed18176662986E853e",
+    "teiza-usdc": "0xAC22B564345f78edfFb7Cd8283eA4d5685B9056f",
+    "sukuk-myrc": "0xe643179c53920Ce3bcE1760A4562fbB870A64064",
+    "xaum-myrc": "0xe2bCe83A65E38e4d4c855ECb9358670Dd2A62D4D"
+  },
+  "vaults": {
+    "myrc-sovereign-vault": "0x4f07ed6B67C47169461B5848aebA6cdAe6C4dc68",
+    "tokenized-sukuk-vault": "0x07e8Dd2c88Df56A57bfF5B839f01cDAe7D2cFBD5",
+    "xaum-gold-vault": "0x0b3924e09C01301Bff7baFA059cb7F4113E782Dd"
+  }
 }

@@ -249,7 +249,7 @@ export function PointsTab({
             <h2 className="text-[15px] font-semibold tracking-tight text-fg">On-Chain Referrals</h2>
             <p className="mt-1.5 text-xs leading-relaxed text-fgSecondary">
               Share your wallet invite link. Your referrer receives +200 PTS automatically on-chain
-              when you complete your first check-in or swap.
+              when you complete your first qualifying swap on SwiezRouter.
             </p>
           </div>
 

@@ -2,28 +2,28 @@
 pragma solidity ^0.8.24;
 
 import {ComplianceRegistry} from "../src/ComplianceRegistry.sol";
-import {ProcureXPioneer} from "../src/ProcureXPioneer.sol";
-import {ProcureXPool} from "../src/ProcureXPool.sol";
-import {ProcureXRouter} from "../src/ProcureXRouter.sol";
-import {ProcureXTestToken} from "../src/ProcureXTestToken.sol";
-import {ProcureXTreasuryAndPrize} from "../src/ProcureXTreasuryAndPrize.sol";
+import {SwiezPioneer} from "../src/SwiezPioneer.sol";
+import {SwiezPool} from "../src/SwiezPool.sol";
+import {SwiezRouter} from "../src/SwiezRouter.sol";
+import {SwiezTestToken} from "../src/SwiezTestToken.sol";
+import {SwiezTreasuryAndPrize} from "../src/SwiezTreasuryAndPrize.sol";
 import {TestBase} from "./TestBase.sol";
 
-contract ProcureXRouterTest is TestBase {
+contract SwiezRouterTest is TestBase {
     uint256 constant MYRC_SCALE = 225_199_864_880_081_072; // 100_000 / 444_050 * 1e18
     uint256 constant USD6_SCALE = 1e30;
 
-    ProcureXTestToken myrc;
-    ProcureXTestToken usdc;
-    ProcureXTestToken usdt;
-    ProcureXTestToken teiza;
-    ProcureXTestToken sukuk;
-    ProcureXTestToken xaum;
+    SwiezTestToken myrc;
+    SwiezTestToken usdc;
+    SwiezTestToken usdt;
+    SwiezTestToken teiza;
+    SwiezTestToken sukuk;
+    SwiezTestToken xaum;
 
     ComplianceRegistry registry;
-    ProcureXPioneer pioneer;
-    ProcureXRouter router;
-    ProcureXTreasuryAndPrize treasuryPrize;
+    SwiezPioneer pioneer;
+    SwiezRouter router;
+    SwiezTreasuryAndPrize treasuryPrize;
 
     address trader = address(0x1234);
     address referrer = address(0x5678);
@@ -31,30 +31,30 @@ contract ProcureXRouterTest is TestBase {
     function setUp() public {
         vm.warp(1_800_000_000);
 
-        myrc = new ProcureXTestToken("MYRC", "MYRC", 18, 25_000 ether);
-        usdc = new ProcureXTestToken("USDC", "USDC", 6, 10_000 * 1e6);
-        usdt = new ProcureXTestToken("USDT", "USDT", 6, 10_000 * 1e6);
-        teiza = new ProcureXTestToken("TEIZA", "TEIZA", 18, 5_000 ether);
-        sukuk = new ProcureXTestToken("SUKUK", "SUKUK", 18, 50 ether);
-        xaum = new ProcureXTestToken("XAUm", "XAUm", 18, 2 ether);
+        myrc = new SwiezTestToken("MYRC", "MYRC", 18, 25_000 ether);
+        usdc = new SwiezTestToken("USDC", "USDC", 6, 10_000 * 1e6);
+        usdt = new SwiezTestToken("USDT", "USDT", 6, 10_000 * 1e6);
+        teiza = new SwiezTestToken("TEIZA", "TEIZA", 18, 5_000 ether);
+        sukuk = new SwiezTestToken("SUKUK", "SUKUK", 18, 50 ether);
+        xaum = new SwiezTestToken("XAUm", "XAUm", 18, 2 ether);
 
         registry = new ComplianceRegistry(true);
         registry.setVerified(address(this), true, "did:teiza:lp");
         registry.setVerified(trader, true, "did:teiza:trader");
 
-        pioneer = new ProcureXPioneer();
-        router = new ProcureXRouter();
-        treasuryPrize = new ProcureXTreasuryAndPrize(address(0xFEE), 6_000);
+        pioneer = new SwiezPioneer();
+        router = new SwiezRouter();
+        treasuryPrize = new SwiezTreasuryAndPrize(address(0xFEE), 6_000);
         router.setPioneer(address(pioneer));
         pioneer.setAuthorizedRouter(address(router));
 
         // StableSwap FX pools (A = 50)
-        ProcureXPool pMyrcUsdc = new ProcureXPool(address(myrc), address(usdc), 5, false, address(0), true, 50, MYRC_SCALE, USD6_SCALE);
-        ProcureXPool pMyrcUsdt = new ProcureXPool(address(myrc), address(usdt), 5, false, address(0), true, 50, MYRC_SCALE, USD6_SCALE);
+        SwiezPool pMyrcUsdc = new SwiezPool(address(myrc), address(usdc), 5, false, address(0), true, 50, MYRC_SCALE, USD6_SCALE);
+        SwiezPool pMyrcUsdt = new SwiezPool(address(myrc), address(usdt), 5, false, address(0), true, 50, MYRC_SCALE, USD6_SCALE);
         // Constant-product core & ERC-3643 pools
-        ProcureXPool pTeizaMyrc = new ProcureXPool(address(teiza), address(myrc), 30, false, address(0), false, 0, 0, 0);
-        ProcureXPool pSukukMyrc = new ProcureXPool(address(sukuk), address(myrc), 10, true, address(registry), false, 0, 0, 0);
-        ProcureXPool pXaumMyrc = new ProcureXPool(address(xaum), address(myrc), 15, true, address(registry), false, 0, 0, 0);
+        SwiezPool pTeizaMyrc = new SwiezPool(address(teiza), address(myrc), 30, false, address(0), false, 0, 0, 0);
+        SwiezPool pSukukMyrc = new SwiezPool(address(sukuk), address(myrc), 10, true, address(registry), false, 0, 0, 0);
+        SwiezPool pXaumMyrc = new SwiezPool(address(xaum), address(myrc), 15, true, address(registry), false, 0, 0, 0);
 
         _bind(pMyrcUsdc);
         _bind(pMyrcUsdt);
@@ -76,16 +76,16 @@ contract ProcureXRouterTest is TestBase {
         _approveAndSeed(xaum, myrc, pXaumMyrc, 20 ether, 234_460 ether);
     }
 
-    function _bind(ProcureXPool p) internal {
+    function _bind(SwiezPool p) internal {
         p.setRouter(address(router));
         p.setFeeRecipient(address(treasuryPrize));
         router.registerPool(address(p));
     }
 
     function _approveAndSeed(
-        ProcureXTestToken a,
-        ProcureXTestToken b,
-        ProcureXPool p,
+        SwiezTestToken a,
+        SwiezTestToken b,
+        SwiezPool p,
         uint256 amtA,
         uint256 amtB
     ) internal {

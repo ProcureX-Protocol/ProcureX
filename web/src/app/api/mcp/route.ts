@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { encodeFunctionData, isAddress, parseUnits, type Address } from "viem";
+import { createPublicClient, encodeFunctionData, http, isAddress, parseUnits, type Address } from "viem";
 import {
+  ensureLivePricesLoaded,
   fetchBuybackMetrics,
   fetchGraduatedPoolLpState,
   fetchLiveLaunches,
@@ -8,17 +9,26 @@ import {
   fetchOnChainQuote,
   fetchSingleLaunch,
   findSwapPath,
+  getLiveTokenPriceUsd,
   ONCHAIN_ADDRESSES,
   quoteLaunchBuy,
   quoteLaunchSell,
+  teizaDevnetChain,
 } from "@/lib/onchain";
 import { buildLlmsTxt, getDeployedContractsList } from "@/lib/protocolDocs";
 import { LIQUIDITY_POOLS, TEIZA_NEXA_DEVNET, TEIZA_TOKENS, YIELD_VAULTS, type TokenSymbol } from "@/lib/teiza";
 
 export const dynamic = "force-dynamic";
 
-const PROTOCOL_VERSION = "2024-11-05";
+const SUPPORTED_PROTOCOL_VERSIONS = ["2025-03-26", "2024-11-05"] as const;
+const PROTOCOL_VERSION = SUPPORTED_PROTOCOL_VERSIONS[0];
+const MAX_BATCH_SIZE = 10;
 const ZERO_ADDR = "0x0000000000000000000000000000000000000000";
+
+const mcpClient = createPublicClient({
+  chain: teizaDevnetChain,
+  transport: http(TEIZA_NEXA_DEVNET.rpcUrl),
+});
 
 const CORS_HEADERS = {
   "Access-Control-Allow-Origin": "*",
@@ -53,6 +63,82 @@ const ROUTER_ENCODE_ABI = [
     ],
     outputs: [{ name: "amountOut", type: "uint256" }],
   },
+  {
+    type: "function",
+    name: "addLiquidity",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "tokenA", type: "address" },
+      { name: "tokenB", type: "address" },
+      { name: "amountADesired", type: "uint256" },
+      { name: "amountBDesired", type: "uint256" },
+      { name: "amountAMin", type: "uint256" },
+      { name: "amountBMin", type: "uint256" },
+      { name: "recipient", type: "address" },
+      { name: "deadline", type: "uint256" },
+    ],
+    outputs: [
+      { name: "amountA", type: "uint256" },
+      { name: "amountB", type: "uint256" },
+      { name: "mintedShares", type: "uint256" },
+    ],
+  },
+] as const;
+
+const POOL_MCP_ABI = [
+  {
+    type: "function",
+    name: "computeOptimalAmounts",
+    stateMutability: "view",
+    inputs: [
+      { name: "amountADesired", type: "uint256" },
+      { name: "amountBDesired", type: "uint256" },
+    ],
+    outputs: [
+      { name: "amountA", type: "uint256" },
+      { name: "amountB", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "shares",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "totalShares",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "getReserves",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [
+      { name: "", type: "uint256" },
+      { name: "", type: "uint256" },
+    ],
+  },
+  {
+    type: "function",
+    name: "removeLiquidity",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "shareAmount", type: "uint256" },
+      { name: "minAmountA", type: "uint256" },
+      { name: "minAmountB", type: "uint256" },
+      { name: "recipient", type: "address" },
+      { name: "deadline", type: "uint256" },
+    ],
+    outputs: [
+      { name: "amountA", type: "uint256" },
+      { name: "amountB", type: "uint256" },
+    ],
+  },
 ] as const;
 
 const LAUNCHPAD_ENCODE_ABI = [
@@ -80,6 +166,13 @@ const LAUNCHPAD_ENCODE_ABI = [
     ],
     outputs: [{ name: "myrcOut", type: "uint256" }],
   },
+  {
+    type: "function",
+    name: "claimCreatorFeesFor",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "quoteToken", type: "address" }],
+    outputs: [{ name: "amt", type: "uint256" }],
+  },
 ] as const;
 
 const GRAD_POOL_ENCODE_ABI = [
@@ -96,6 +189,13 @@ const GRAD_POOL_ENCODE_ABI = [
     ],
     outputs: [{ name: "amountOut", type: "uint256" }],
   },
+  {
+    type: "function",
+    name: "claimCreatorFees",
+    stateMutability: "nonpayable",
+    inputs: [],
+    outputs: [{ name: "amt", type: "uint256" }],
+  },
 ] as const;
 
 const VAULT_ENCODE_ABI = [
@@ -109,6 +209,16 @@ const VAULT_ENCODE_ABI = [
       { name: "deadline", type: "uint256" },
     ],
     outputs: [{ name: "sharesMinted", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "withdraw",
+    stateMutability: "nonpayable",
+    inputs: [
+      { name: "shares", type: "uint256" },
+      { name: "deadline", type: "uint256" },
+    ],
+    outputs: [{ name: "amountReturned", type: "uint256" }],
   },
 ] as const;
 
@@ -157,7 +267,7 @@ const TOOLS = [
   {
     name: "list_launches",
     description:
-      "Returns live V2.9 multi-quote bonding curve and V3 instant pool token launches from SwiezLaunchpad.",
+      "Returns live V2.10 multi-quote bonding curve and V3 instant pool token launches from SwiezLaunchpad.",
     inputSchema: {
       type: "object",
       properties: {},
@@ -189,12 +299,30 @@ const TOOLS = [
       properties: {
         action: {
           type: "string",
-          enum: ["swap", "buy_launch", "sell_launch", "deposit_vault"],
+          enum: [
+            "swap",
+            "add_liquidity",
+            "remove_liquidity",
+            "buy_launch",
+            "sell_launch",
+            "deposit_vault",
+            "withdraw_vault",
+            "claim_creator_fees",
+          ],
         },
         recipient: { type: "string", description: "Signer / recipient 0x address" },
         tokenIn: { type: "string" },
         tokenOut: { type: "string" },
-        tokenAddress: { type: "string", description: "Launch token 0x address for buy_launch/sell_launch" },
+        poolId: {
+          type: "string",
+          enum: ["myrc-usdc", "myrc-usdt", "teiza-myrc", "teiza-usdc", "sukuk-myrc", "xaum-myrc"],
+        },
+        amountA: { type: "number", description: "Desired tokenA amount for add_liquidity" },
+        amountB: { type: "number", description: "Desired tokenB amount for add_liquidity" },
+        percent: { type: "number", description: "Percentage (1-100) of LP shares for remove_liquidity" },
+        shareAmount: { type: "string", description: "Exact LP share wei string for remove_liquidity" },
+        quoteSymbol: { type: "string", description: "Quote token symbol for curve claim_creator_fees (default MYRC)" },
+        tokenAddress: { type: "string", description: "Launch token 0x address for buy_launch/sell_launch/claim_creator_fees" },
         vaultId: {
           type: "string",
           enum: ["myrc-sovereign-vault", "tokenized-sukuk-vault", "xaum-gold-vault"],
@@ -202,7 +330,7 @@ const TOOLS = [
         amount: { type: "number", description: "Input amount in human token units" },
         slippageBps: { type: "number", description: "Slippage tolerance in bps (default 100 = 1%)" },
       },
-      required: ["action", "recipient", "amount"],
+      required: ["action", "recipient"],
       additionalProperties: false,
     },
   },
@@ -210,11 +338,17 @@ const TOOLS = [
 
 function parseFloorWei(amount: number, decimals: number): bigint {
   if (!Number.isFinite(amount) || amount <= 0) return 0n;
-  const safeDec = Math.min(decimals, 6);
-  const factor = 10 ** safeDec;
-  const floored = Math.floor(amount * factor) / factor;
-  if (floored <= 0) return 0n;
-  return parseUnits(floored.toFixed(safeDec), decimals);
+  const safeDec = Math.min(decimals, 12);
+  // Format with extra precision and string-truncate (never rounds UP, avoids 6-dec loss on XAUm)
+  const raw = amount.toFixed(Math.min(decimals, 18));
+  const [intPart, fracPart = ""] = raw.split(".");
+  const truncatedFrac = fracPart.slice(0, safeDec).padEnd(safeDec, "0");
+  const normalized = safeDec > 0 ? `${intPart}.${truncatedFrac}` : intPart;
+  try {
+    return parseUnits(normalized, decimals);
+  } catch {
+    return 0n;
+  }
 }
 
 function isTokenSymbol(s: unknown): s is TokenSymbol {
@@ -270,6 +404,11 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
           curve: live?.isStableFX || p.stableCurve ? "StableSwap A=50" : "Constant product",
           complianceMode: p.complianceMode,
           address: ONCHAIN_ADDRESSES.pools[p.id],
+          reserveA: live?.reserveA ?? null,
+          reserveB: live?.reserveB ?? null,
+          spotRate: live?.spotRate ?? null,
+          totalShares: live ? live.totalShares.toString() : null,
+          protocolFeeShareBps: live?.protocolFeeShareBps ?? null,
           liveTvlUsd: live?.tvlUsd ?? null,
           accruedFeesUsd: live?.accruedFeesUsd ?? null,
         };
@@ -286,7 +425,10 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       if (!Number.isFinite(amt) || amt <= 0) {
         return textResult({ error: "amountIn must be a positive number" }, true);
       }
-      const quote = await fetchOnChainQuote(tokenIn, tokenOut, amt);
+      const [, quote] = await Promise.all([
+        ensureLivePricesLoaded(),
+        fetchOnChainQuote(tokenIn, tokenOut, amt),
+      ]);
       if (!quote) {
         return textResult({ error: `No live on-chain quote available for ${tokenIn} -> ${tokenOut}` }, true);
       }
@@ -297,8 +439,8 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         amountOut: quote.amountOut,
         totalFeeBps: quote.totalFeeBps,
         path: quote.path,
-        estimatedUsdIn: amt * TEIZA_TOKENS[tokenIn].priceUsd,
-        estimatedUsdOut: quote.amountOut * TEIZA_TOKENS[tokenOut].priceUsd,
+        estimatedUsdIn: amt * getLiveTokenPriceUsd(tokenIn),
+        estimatedUsdOut: quote.amountOut * getLiveTokenPriceUsd(tokenOut),
       });
     }
 
@@ -347,7 +489,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         quoteDecimals: item.quoteDecimals,
         complianceGated: item.complianceGated,
         spotPriceQuote,
-        spotPriceMyrc: spotPriceQuote,
+        spotPriceMyrc: item.quoteSymbol === "MYRC" ? spotPriceQuote : null,
         marketCapQuote: spotPriceQuote * 1_000_000,
         marketCapUsd: spotPriceQuote * 1_000_000 * item.quotePriceUsd,
         graduatedPoolReserves: gradLp
@@ -371,6 +513,170 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
       if (!isAddress(recipient)) {
         return textResult({ error: "recipient must be a valid 0x address" }, true);
       }
+
+      if (action === "claim_creator_fees") {
+        const lp = ONCHAIN_ADDRESSES.launchpad;
+        if (!lp) return textResult({ error: "Launchpad not deployed" }, true);
+        const tokenAddr = typeof args.tokenAddress === "string" ? args.tokenAddress.trim() : "";
+        if (tokenAddr && isAddress(tokenAddr)) {
+          const item = await fetchSingleLaunch(tokenAddr);
+          if (!item) return textResult({ error: "Launch token not found" }, true);
+          const isGrad = item.graduated && item.graduatedPool !== ZERO_ADDR;
+          const target = isGrad ? item.graduatedPool : lp;
+          const data = isGrad
+            ? encodeFunctionData({ abi: GRAD_POOL_ENCODE_ABI, functionName: "claimCreatorFees" })
+            : encodeFunctionData({
+                abi: LAUNCHPAD_ENCODE_ABI,
+                functionName: "claimCreatorFeesFor",
+                args: [item.quoteToken],
+              });
+          return textResult({
+            chainId: TEIZA_NEXA_DEVNET.chainId,
+            nonCustodial: true,
+            summary: `Claim ${item.quoteSymbol} creator fees for ${item.symbol}`,
+            transactions: [{ step: 1, label: `Claim ${item.quoteSymbol} creator fees`, to: target, value: "0x0", data }],
+          });
+        }
+        const qSym = typeof args.quoteSymbol === "string" && isTokenSymbol(args.quoteSymbol) ? args.quoteSymbol : "MYRC";
+        const qAddr = ONCHAIN_ADDRESSES.tokens[qSym];
+        if (!qAddr) return textResult({ error: "Quote token not configured" }, true);
+        return textResult({
+          chainId: TEIZA_NEXA_DEVNET.chainId,
+          nonCustodial: true,
+          summary: `Claim curve creator fees in ${qSym}`,
+          transactions: [
+            {
+              step: 1,
+              label: `Claim ${qSym} curve creator fees`,
+              to: lp,
+              value: "0x0",
+              data: encodeFunctionData({
+                abi: LAUNCHPAD_ENCODE_ABI,
+                functionName: "claimCreatorFeesFor",
+                args: [qAddr],
+              }),
+            },
+          ],
+        });
+      }
+
+      if (action === "add_liquidity") {
+        const poolId = String(args.poolId || "");
+        const poolMeta = LIQUIDITY_POOLS.find((p) => p.id === poolId);
+        const poolAddr = ONCHAIN_ADDRESSES.pools[poolId];
+        const router = ONCHAIN_ADDRESSES.router;
+        if (!poolMeta || !poolAddr || !router) {
+          return textResult({ error: "Invalid poolId or router not deployed" }, true);
+        }
+        const amtA = Number(args.amountA);
+        const amtB = Number(args.amountB);
+        if (!Number.isFinite(amtA) || amtA <= 0 || !Number.isFinite(amtB) || amtB <= 0) {
+          return textResult({ error: "amountA and amountB must be positive numbers" }, true);
+        }
+        const addrA = ONCHAIN_ADDRESSES.tokens[poolMeta.tokenA]!;
+        const addrB = ONCHAIN_ADDRESSES.tokens[poolMeta.tokenB]!;
+        const amtAWei = parseFloorWei(amtA, TEIZA_TOKENS[poolMeta.tokenA].decimals);
+        const amtBWei = parseFloorWei(amtB, TEIZA_TOKENS[poolMeta.tokenB].decimals);
+        if (amtAWei === 0n || amtBWei === 0n) {
+          return textResult({ error: "Liquidity amount too small after decimal conversion" }, true);
+        }
+        const [optA, optB] = await mcpClient.readContract({
+          address: poolAddr,
+          abi: POOL_MCP_ABI,
+          functionName: "computeOptimalAmounts",
+          args: [amtAWei, amtBWei],
+        });
+        const minAWei = (optA * keepBps) / 10_000n;
+        const minBWei = (optB * keepBps) / 10_000n;
+        if (minAWei === 0n || minBWei === 0n) {
+          return textResult({ error: "Optimal liquidity amount too small for slippage guard" }, true);
+        }
+        return textResult({
+          chainId: TEIZA_NEXA_DEVNET.chainId,
+          nonCustodial: true,
+          summary: `Add liquidity to ${poolMeta.pairLabel}`,
+          transactions: [
+            {
+              step: 1,
+              label: `Approve ${poolMeta.tokenA}`,
+              to: addrA,
+              value: "0x0",
+              data: encodeFunctionData({ abi: ERC20_APPROVE_ABI, functionName: "approve", args: [router, optA] }),
+            },
+            {
+              step: 2,
+              label: `Approve ${poolMeta.tokenB}`,
+              to: addrB,
+              value: "0x0",
+              data: encodeFunctionData({ abi: ERC20_APPROVE_ABI, functionName: "approve", args: [router, optB] }),
+            },
+            {
+              step: 3,
+              label: `Add liquidity (${poolMeta.pairLabel})`,
+              to: router,
+              value: "0x0",
+              data: encodeFunctionData({
+                abi: ROUTER_ENCODE_ABI,
+                functionName: "addLiquidity",
+                args: [addrA, addrB, optA, optB, minAWei, minBWei, recipient as Address, deadline],
+              }),
+            },
+          ],
+        });
+      }
+
+      if (action === "remove_liquidity") {
+        const poolId = String(args.poolId || "");
+        const poolMeta = LIQUIDITY_POOLS.find((p) => p.id === poolId);
+        const poolAddr = ONCHAIN_ADDRESSES.pools[poolId];
+        if (!poolMeta || !poolAddr) {
+          return textResult({ error: "Invalid poolId" }, true);
+        }
+        const [userShares, totShares, reserves] = await Promise.all([
+          mcpClient.readContract({
+            address: poolAddr,
+            abi: POOL_MCP_ABI,
+            functionName: "shares",
+            args: [recipient as Address],
+          }),
+          mcpClient.readContract({ address: poolAddr, abi: POOL_MCP_ABI, functionName: "totalShares" }),
+          mcpClient.readContract({ address: poolAddr, abi: POOL_MCP_ABI, functionName: "getReserves" }),
+        ]);
+        let burnShares = 0n;
+        if (typeof args.shareAmount === "string" && /^\d+$/.test(args.shareAmount.trim())) {
+          burnShares = BigInt(args.shareAmount.trim());
+        } else {
+          const pct = Math.max(1, Math.min(100, Number(args.percent ?? 100)));
+          burnShares = (userShares * BigInt(Math.round(pct * 100))) / 10_000n;
+        }
+        if (burnShares <= 0n || burnShares > userShares || totShares === 0n) {
+          return textResult({ error: "Insufficient or invalid LP share amount for recipient" }, true);
+        }
+        const minA = (((burnShares * reserves[0]) / totShares) * keepBps) / 10_000n;
+        const minB = (((burnShares * reserves[1]) / totShares) * keepBps) / 10_000n;
+        if (minA === 0n && minB === 0n) {
+          return textResult({ error: "Removal output too small for slippage guard" }, true);
+        }
+        return textResult({
+          chainId: TEIZA_NEXA_DEVNET.chainId,
+          nonCustodial: true,
+          summary: `Remove ${burnShares.toString()} LP shares from ${poolMeta.pairLabel}`,
+          transactions: [
+            {
+              step: 1,
+              label: `Remove liquidity (${poolMeta.pairLabel})`,
+              to: poolAddr,
+              value: "0x0",
+              data: encodeFunctionData({
+                abi: POOL_MCP_ABI,
+                functionName: "removeLiquidity",
+                args: [burnShares, minA, minB, recipient as Address, deadline],
+              }),
+            },
+          ],
+        });
+      }
+
       if (!Number.isFinite(amount) || amount <= 0) {
         return textResult({ error: "amount must be a positive number" }, true);
       }
@@ -394,6 +700,9 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         const amountInWei = parseFloorWei(amount, decIn);
         const quotedOutWei = parseFloorWei(quote.amountOut, decOut);
         const minOutWei = (quotedOutWei * keepBps) / 10_000n;
+        if (amountInWei === 0n || minOutWei === 0n) {
+          return textResult({ error: "Swap amount or quoted output too small for slippage guard" }, true);
+        }
         const addrPath = path.map((sym) => ONCHAIN_ADDRESSES.tokens[sym]!);
         return textResult({
           chainId: TEIZA_NEXA_DEVNET.chainId,
@@ -446,6 +755,9 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         }
         const amountWei = parseFloorWei(amount, isBuy ? item.quoteDecimals : 18);
         const minOutWei = (parseFloorWei(quotedOut, isBuy ? 18 : item.quoteDecimals) * keepBps) / 10_000n;
+        if (amountWei === 0n || minOutWei === 0n) {
+          return textResult({ error: "Trade amount or quoted output too small for slippage guard" }, true);
+        }
         const approveToken = isBuy ? item.quoteToken : item.token;
         const target =
           item.graduated && item.graduatedPool !== ZERO_ADDR ? item.graduatedPool : lp;
@@ -495,7 +807,7 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
         });
       }
 
-      if (action === "deposit_vault") {
+      if (action === "deposit_vault" || action === "withdraw_vault") {
         const vaultId = String(args.vaultId || "");
         const vaultMeta = YIELD_VAULTS.find((v) => v.id === vaultId);
         const vaultAddr = ONCHAIN_ADDRESSES.vaults[vaultId];
@@ -507,6 +819,29 @@ async function handleToolCall(name: string, args: Record<string, unknown>) {
           return textResult({ error: "Vault asset not configured" }, true);
         }
         const amtWei = parseFloorWei(amount, TEIZA_TOKENS[vaultMeta.asset].decimals);
+        if (amtWei === 0n) {
+          return textResult({ error: "Vault amount too small" }, true);
+        }
+        if (action === "withdraw_vault") {
+          return textResult({
+            chainId: TEIZA_NEXA_DEVNET.chainId,
+            nonCustodial: true,
+            summary: `Withdraw ${amount} ${vaultMeta.asset} from ${vaultMeta.name}`,
+            transactions: [
+              {
+                step: 1,
+                label: `Withdraw from ${vaultMeta.name}`,
+                to: vaultAddr,
+                value: "0x0",
+                data: encodeFunctionData({
+                  abi: VAULT_ENCODE_ABI,
+                  functionName: "withdraw",
+                  args: [amtWei, deadline],
+                }),
+              },
+            ],
+          });
+        }
         return textResult({
           chainId: TEIZA_NEXA_DEVNET.chainId,
           nonCustodial: true,
@@ -572,18 +907,24 @@ async function processRpcMessage(msg: JsonRpcRequest, origin: string) {
     return { jsonrpc: "2.0", id, result: {} };
   }
   if (msg.method === "initialize") {
+    const requested = typeof params.protocolVersion === "string" ? params.protocolVersion : "";
+    const negotiatedVersion = SUPPORTED_PROTOCOL_VERSIONS.includes(
+      requested as (typeof SUPPORTED_PROTOCOL_VERSIONS)[number]
+    )
+      ? requested
+      : PROTOCOL_VERSION;
     return {
       jsonrpc: "2.0",
       id,
       result: {
-        protocolVersion: PROTOCOL_VERSION,
+        protocolVersion: negotiatedVersion,
         capabilities: {
           tools: {},
           resources: {},
         },
         serverInfo: {
           name: "swiez-mcp",
-          version: "1.0.0",
+          version: "1.1.0",
         },
       },
     };
@@ -732,6 +1073,22 @@ export async function POST(req: NextRequest) {
 
   const origin = req.nextUrl.origin;
   if (Array.isArray(payload)) {
+    if (payload.length === 0) {
+      return NextResponse.json(
+        { jsonrpc: "2.0", id: null, error: { code: -32600, message: "Empty batch request" } },
+        { status: 400, headers: CORS_HEADERS }
+      );
+    }
+    if (payload.length > MAX_BATCH_SIZE) {
+      return NextResponse.json(
+        {
+          jsonrpc: "2.0",
+          id: null,
+          error: { code: -32600, message: `Batch size exceeds limit of ${MAX_BATCH_SIZE}` },
+        },
+        { status: 400, headers: CORS_HEADERS }
+      );
+    }
     const responses = (
       await Promise.all(payload.map((m) => processRpcMessage(m as JsonRpcRequest, origin)))
     ).filter(Boolean);

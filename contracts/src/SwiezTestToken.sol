@@ -3,9 +3,9 @@ pragma solidity ^0.8.24;
 
 import {Ownable2Step} from "./SecurityBase.sol";
 
-/// @title ProcureXTestToken
+/// @title SwiezTestToken
 /// @notice Hardened ERC-20 Devnet token with Ownable2Step, role-gated minting, supply cap, and cooldown faucet.
-contract ProcureXTestToken is Ownable2Step {
+contract SwiezTestToken is Ownable2Step {
     string public name;
     string public symbol;
     uint8 public immutable decimals;

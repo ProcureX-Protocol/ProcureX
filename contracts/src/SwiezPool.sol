@@ -4,7 +4,7 @@ pragma solidity ^0.8.24;
 import {IComplianceRegistry} from "./ComplianceRegistry.sol";
 import {FullMath, Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./SecurityBase.sol";
 
-/// @title ProcureXPool (V2)
+/// @title SwiezPool (V2)
 /// @notice Hardened dual-curve, dual-mode AMM with on-chain protocol revenue sharing.
 ///         Curves:
 ///         - Constant-product (x * y = k) for volatile pairs (TEIZA/MYRC, SUKUK/MYRC, XAUm/MYRC)
@@ -15,7 +15,7 @@ import {FullMath, Ownable2Step, ReentrancyGuard, SafeTransferLib} from "./Securi
 ///         - Isolated protocolFeesA/B (never commingled with LP reserves) + skim() safety
 ///         - addLiquidityFor & swapFor enforce ERC-3643/SSDID compliance on BOTH trader & recipient
 ///         - Round-up fees (anti-dust) + exact post-swap invariant verification (D_new >= D_old / k_new >= k_old)
-contract ProcureXPool is Ownable2Step, ReentrancyGuard {
+contract SwiezPool is Ownable2Step, ReentrancyGuard {
     address public immutable tokenA;
     address public immutable tokenB;
     uint16 public immutable feeBps; // e.g. 5 = 0.05% FX rail, 30 = 0.30% standard
@@ -25,8 +25,9 @@ contract ProcureXPool is Ownable2Step, ReentrancyGuard {
     // Curve configuration
     bool public immutable isStableFX;
     uint256 public immutable ampA; // Amplification factor (e.g. 50 for MYRC/USDC FX)
-    uint256 public immutable scaleA; // Multiplies raw tokenA -> 18-decimal normalized USD value (scaled by 1e18)
-    uint256 public immutable scaleB; // Multiplies raw tokenB -> 18-decimal normalized USD value (scaled by 1e18)
+    uint256 public scaleA; // Multiplies raw tokenA -> 18-decimal normalized USD value (scaled by 1e18)
+    uint256 public scaleB; // Multiplies raw tokenB -> 18-decimal normalized USD value (scaled by 1e18)
+    uint256 public lastScaleUpdateAt;
 
     address public router;
     address public feeRecipient;
@@ -49,6 +50,7 @@ contract ProcureXPool is Ownable2Step, ReentrancyGuard {
     event RouterSet(address indexed router);
     event FeeRecipientUpdated(address indexed previousRecipient, address indexed newRecipient);
     event ProtocolFeeShareUpdated(uint16 newShareBps);
+    event FxScaleUpdated(uint256 newScaleA, uint256 newScaleB);
     event ProtocolFeesCollected(address indexed recipient, uint256 amountA, uint256 amountB);
     event Skimmed(address indexed to, uint256 excessA, uint256 excessB);
     event LiquidityAdded(
@@ -139,6 +141,24 @@ contract ProcureXPool is Ownable2Step, ReentrancyGuard {
         require(_shareBps <= MAX_PROTOCOL_FEE_SHARE_BPS, "SHARE_TOO_HIGH");
         protocolFeeShareBps = _shareBps;
         emit ProtocolFeeShareUpdated(_shareBps);
+    }
+
+    /// @notice Bounded, rate-limited StableSwap FX peg update (max +/-5% per step, 1h cooldown).
+    function setFxScale(uint256 newScaleA, uint256 newScaleB) external onlyOwner {
+        require(isStableFX, "NOT_STABLE_FX");
+        require(newScaleA > 0 && newScaleB > 0, "INVALID_SCALE");
+        require(block.timestamp >= lastScaleUpdateAt + 1 hours, "SCALE_COOLDOWN");
+        uint256 oldA = scaleA;
+        uint256 oldB = scaleB;
+        require(
+            newScaleA * 100 >= oldA * 95 && newScaleA * 100 <= oldA * 105 &&
+            newScaleB * 100 >= oldB * 95 && newScaleB * 100 <= oldB * 105,
+            "SCALE_STEP_TOO_LARGE"
+        );
+        scaleA = newScaleA;
+        scaleB = newScaleB;
+        lastScaleUpdateAt = block.timestamp;
+        emit FxScaleUpdated(newScaleA, newScaleB);
     }
 
     /// @notice Transfers accrued protocol revenue (strictly separated from LP reserves) to feeRecipient.
@@ -308,7 +328,6 @@ contract ProcureXPool is Ownable2Step, ReentrancyGuard {
         external
         nonReentrant
         ensureDeadline(deadline)
-        checkCompliance(msg.sender)
         checkCompliance(recipient)
         returns (uint256 amountA, uint256 amountB)
     {
