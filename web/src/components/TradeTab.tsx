@@ -130,8 +130,8 @@ export function TradeTab({
 
   function setPercent(pct: number) {
     if (inBalance <= 0) return;
-    const val = inBalance * pct;
-    setAmountStr(floorAmountString(val, val >= 100 ? 4 : 6));
+    const spendable = tokenIn === "TTT" && pct === 1 ? Math.max(0, inBalance - 0.05) : inBalance * pct;
+    setAmountStr(floorAmountString(spendable, spendable >= 100 ? 4 : 6));
   }
 
   function handleSelectToken(symbol: TokenSymbol) {
@@ -699,7 +699,7 @@ export function TradeTab({
             </div>
 
             <div className="flex flex-wrap gap-1.5">
-              {(["MYRC", "USDC", "USDT", "TEIZA"] as TokenSymbol[]).map((sym) => (
+              {(["MYRC", "USDC", "USDT", "TTT"] as TokenSymbol[]).map((sym) => (
                 <button
                   key={sym}
                   type="button"

@@ -43,7 +43,7 @@ const DOCS_TABS: DocsTabMeta[] = [
 const SUPPORTED_QUOTES = [
   { symbol: "MYRC", decimals: "18", mode: "Permissionless", split: "50 / 30 / 20", note: "Canonical buybackAsset (Ringgit FX)" },
   { symbol: "USDC", decimals: "6", mode: "Permissionless", split: "70 / 30 / 0", note: "USD native 6-decimal curve & V3 pools" },
-  { symbol: "TEIZA", decimals: "18", mode: "Permissionless", split: "70 / 30 / 0", note: "Native ecosystem token pairing" },
+  { symbol: "TTT", decimals: "18", mode: "Permissionless", split: "70 / 30 / 0", note: "Native gas token (auto-wrapped WTTT)" },
   { symbol: "SUKUK", decimals: "18", mode: "ERC-3643 / SSDID", split: "70 / 30 / 0", note: "Compliance-gated institutional RWA" },
   { symbol: "XAUm", decimals: "18", mode: "ERC-3643 / SSDID", split: "70 / 30 / 0", note: "Compliance-gated allocated gold" },
   { symbol: "Future Stocks", decimals: "6 to 18", mode: "ERC-3643 / SSDID", split: "70 / 30 / 0", note: "Onboarded via configureQuoteAsset" },

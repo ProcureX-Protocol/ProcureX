@@ -42,7 +42,7 @@ interface ExploreTabProps {
 }
 
 type CategoryFilter = "ALL" | "LAUNCHES" | "GRADUATED" | "FX" | "RWA";
-type QuoteFilter = "ALL" | "MYRC" | "USDC" | "TEIZA" | "SUKUK" | "XAUm";
+type QuoteFilter = "ALL" | "MYRC" | "USDC" | "TTT" | "SUKUK" | "XAUm";
 type SortKey = "VALUE" | "VOLUME" | "PROGRESS" | "NEWEST";
 
 interface MarketRow {
@@ -101,7 +101,7 @@ export function ExploreTab({
       const qSym = item.quoteSymbol;
       const qDecFmt = item.realQuote < 10 ? 3 : 0;
       const volDecFmt = item.volumeQuote < 10 ? 3 : 0;
-      const qFilterTag = (["MYRC", "USDC", "TEIZA", "SUKUK", "XAUm"].includes(qSym) ? qSym : "MYRC") as QuoteFilter;
+      const qFilterTag = (["MYRC", "USDC", "TTT", "SUKUK", "XAUm"].includes(qSym) ? qSym : "MYRC") as QuoteFilter;
       return {
         kind: "launch",
         id: `launch-${item.token}`,
@@ -139,7 +139,7 @@ export function ExploreTab({
       const qs: QuoteFilter[] = [];
       if (p.tokenA === "MYRC" || p.tokenB === "MYRC") qs.push("MYRC");
       if (p.tokenA === "USDC" || p.tokenB === "USDC") qs.push("USDC");
-      if (p.tokenA === "TEIZA" || p.tokenB === "TEIZA") qs.push("TEIZA");
+      if (p.tokenA === "TTT" || p.tokenB === "TTT") qs.push("TTT");
       if (p.tokenA === "SUKUK" || p.tokenB === "SUKUK") qs.push("SUKUK");
       if (p.tokenA === "XAUm" || p.tokenB === "XAUm") qs.push("XAUm");
       return {
@@ -303,7 +303,7 @@ export function ExploreTab({
             <span className="font-normal italic text-accentText">meets fair launch.</span>
           </h1>
           <p className="mt-4 max-w-2xl text-[15px] leading-relaxed text-fgSecondary">
-            Deploy immutable tokens paired with MYRC, USDC, TEIZA, SUKUK, or XAUm with 70% quote
+            Deploy immutable tokens paired with MYRC, USDC, TTT, SUKUK, or XAUm with 70% quote
             asset creator fees and 0.00% graduation drop, trade Ringgit StableFX (
             <span className="text-fg">A=50</span>), and earn principal protected prizes on TEIZA NEXA.
           </p>
@@ -573,7 +573,7 @@ export function ExploreTab({
         {/* Quote-pair filter tiles & sort controls */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            {(["ALL", "MYRC", "USDC", "TEIZA", "SUKUK", "XAUm"] as QuoteFilter[]).map((q) => (
+            {(["ALL", "MYRC", "USDC", "TTT", "SUKUK", "XAUm"] as QuoteFilter[]).map((q) => (
               <button
                 key={q}
                 type="button"

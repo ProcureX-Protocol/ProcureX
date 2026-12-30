@@ -7,13 +7,13 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
 - **Sovereign FX StableSwap (`A=50`)**: Low slippage `MYRC/USDC` and `MYRC/USDT` corridors routed via `SwiezRouter`.
 - **Dual Mode Compliance**: Open permissionless rails alongside ERC-3643 / SSDID identity gated pools (`SUKUK/MYRC`, `XAUm/MYRC`).
 - **V2.8 Multi-Quote & Stock/RWA Pairing Launchpad**:
-  - Whitelisted multi-quote pairing across `MYRC` (18 dec), `USDC` (6 dec), `TEIZA` (18 dec), `SUKUK` (18 dec, SSDID), `XAUm` (18 dec, SSDID), and future tokenized stocks.
+  - Whitelisted multi-quote pairing across `MYRC` (18 dec), `USDC` (6 dec), `TTT` (`WTTT`, 18 dec), `SUKUK` (18 dec, SSDID), `XAUm` (18 dec, SSDID), and future tokenized stocks.
   - Fixed immutable `1,000,000` supply ERC-20 deployment via `SwiezPoolFactory` in one transaction.
   - `70%` creator fee share paid strictly in the **paired quote asset** (zero creator token dumping).
   - `0.00%` price drop on graduation (excess uncirculated tokens burned to `0xdead`, initial LP permanently locked at `0xdead`).
   - Anti-snipe linear fee decay (`5%` to `1%` over 60s) and `5%` cumulative opening max wallet cap.
   - Two-way 2-hop and 3-hop Auto Zap (`buyWithToken` and `sellToToken`) with `minQuoteFromZap` MEV guard and permissionless post-graduation community LP.
-- **50 / 30 / 20 Protocol Flywheel & Commit-Reveal Draws**: Protocol fees route via `SwiezTreasuryAndPrize` V2.9 (`buybackAsset` gated) to Treasury (`50%` MYRC / `70%` non-MYRC), Weekly No Loss Prize Pool (`30%` per-token epochs with on-chain eligibility & commit-reveal verifiable seeds), and TWAP `TEIZA` Buyback & Burn (`20%` MYRC only).
+- **50 / 30 / 20 Protocol Flywheel & Commit-Reveal Draws**: Protocol fees route via `SwiezTreasuryAndPrize` V2.9 (`buybackAsset` gated) to Treasury (`50%` MYRC / `70%` non-MYRC), Weekly No Loss Prize Pool (`30%` per-token epochs with on-chain eligibility & commit-reveal verifiable seeds), and TWAP `TTT` (`WTTT`) Buyback & Burn (`20%` MYRC only).
 - **1:1 TWAB Prize Vaults (V2)**: `MYRC`, `SUKUK`, and `XAUm` vaults with cumulative ticket-seconds accumulator, 24h anti-snipe minimum hold window (`isDrawEligible`), and unstoppable withdrawals even if deposits pause.
 - **Pioneer V2 (Anti-Sybil Points)**: Volume-gated points with multi-recorder hooks (Router + Vaults) and real-activity-gated referrals (`requireRealActivityForReferral = true`).
 - **AI & Agent Ready**: Dynamic `/llms.txt`, `/llms-full.txt`, and built-in non-custodial Streamable HTTP MCP server at `/api/mcp`.
@@ -31,7 +31,7 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
 | `MYRC` (Official Devnet) | `0x3eD03E95DD894235090B3d4A49E0C3239EDcE59e` |
 | `USDC` (Test) | `0x7aeA1196116718Eb1b9dB91CeFBE952E13575c78` |
 | `USDT` (Test) | `0x97b3dfc0029BdF878dC0FE2c0196C06eB0db6d97` |
-| `TEIZA` (Test) | `0x7Bd811f905f9F366c2fc07253f5914539975118f` |
+| `TTT` (`WTTT` Native Wrapper) | `0x96531caC800b0Cd3281812e370024dc4eF44DB08` |
 | `SUKUK` (ERC-3643 Test) | `0x6FdaeC608892735d4a6026690066ABA6d9a1B236` |
 | `XAUm` (ERC-3643 Test) | `0xA971527B4a2a6c483dCE3dDdA3933A48be9a7027` |
 | `WTTT` | `0x96531caC800b0Cd3281812e370024dc4eF44DB08` |
@@ -45,8 +45,8 @@ Sovereign FX DEX, dual mode (Permissionless + ERC-3643/SSDID) liquidity hub, Sha
 | `SwiezBuyback` | `0x3D1058e3A8A909B1c349740fe7943CC0c2985B51` |
 | Pool `myrc-usdc` | `0x4c5A7aac50F87A0fADa57133f7709076b11a87D6` |
 | Pool `myrc-usdt` | `0x88f25F638Bd8ca74A7262BE3Be4b656D684F1516` |
-| Pool `teiza-myrc` | `0x1AbDCaFcDFF4b978E6F450ed18176662986E853e` |
-| Pool `teiza-usdc` | `0xAC22B564345f78edfFb7Cd8283eA4d5685B9056f` |
+| Pool `ttt-myrc` | `0xe3728fF7E529eBeB1543F7C1190f7927af8a3B21` |
+| Pool `ttt-usdc` | `0x708F1CA0065d8d72e12fa83bf8d3777A84377470` |
 | Pool `sukuk-myrc` | `0xe643179c53920Ce3bcE1760A4562fbB870A64064` |
 | Pool `xaum-myrc` | `0xe2bCe83A65E38e4d4c855ECb9358670Dd2A62D4D` |
 | Vault `myrc-sovereign-vault` (`swMYRC`) | `0x4f07ed6B67C47169461B5848aebA6cdAe6C4dc68` |

@@ -206,7 +206,7 @@ export function LaunchTab({
           </h1>
           <p className="mt-3 text-[14px] leading-relaxed text-fgSecondary">
             One transaction deploys an immutable 1,000,000 supply ERC-20 paired with{" "}
-            <span className="text-fg">MYRC, USDC, TEIZA, SUKUK, or XAUm</span> (ready for tokenized
+            <span className="text-fg">MYRC, USDC, TTT, SUKUK, or XAUm</span> (ready for tokenized
             stocks), pays 70% creator fees in the paired asset, and locks LP at{" "}
             <span className="text-fg">0xdead</span>.
           </p>

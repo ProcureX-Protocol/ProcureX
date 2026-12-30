@@ -55,7 +55,7 @@ export function BuybackTab() {
             </h1>
             <p className="mt-3 text-[14px] leading-relaxed text-fgSecondary">
               Live burn stats from the Swiez revenue splitter: 50% Treasury, 30% Weekly No Loss
-              Prize Pool, and 20% automated MEV protected TEIZA buyback and burn.
+              Prize Pool, and 20% automated MEV protected TTT buyback and burn.
             </p>
           </div>
           <button
@@ -72,7 +72,7 @@ export function BuybackTab() {
       {/* Hero Burn Counter */}
       <section className="grid items-center gap-6 rounded-2xl bg-surface p-6 sm:grid-cols-[1fr_220px] sm:p-10">
         <div>
-          <div className="text-xs font-medium text-fgMuted">TEIZA · ALL TIME BURNED TO 0xdead</div>
+          <div className="text-xs font-medium text-fgMuted">TTT (WTTT) · ALL TIME BURNED TO 0xdead</div>
           <div className="mt-2 text-4xl font-semibold tracking-tight text-fg tabular-nums sm:text-6xl">
             {metrics ? fmtNum(metrics.totalTokensBurned, 2) : "0.00"}
           </div>
@@ -184,7 +184,7 @@ export function BuybackTab() {
           {
             pct: metrics ? `${(metrics.buybackSplitBps / 100).toFixed(0)}%` : "20%",
             title: "Automated Buyback & Burn",
-            desc: "Continuously buys TEIZA on-chain and burns permanently to 0xdead.",
+            desc: "Continuously buys WTTT on-chain and burns permanently to 0xdead.",
             stat: metrics ? `${fmtNum(metrics.totalBuybackFundedMyrc, 2)} MYRC funded` : "—",
           },
         ].map((card) => (

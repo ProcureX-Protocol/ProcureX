@@ -38,7 +38,7 @@ export const ONCHAIN_ADDRESSES = {
     MYRC: envAddr(process.env.NEXT_PUBLIC_ADDR_MYRC),
     USDC: envAddr(process.env.NEXT_PUBLIC_ADDR_USDC),
     USDT: envAddr(process.env.NEXT_PUBLIC_ADDR_USDT),
-    TEIZA: envAddr(process.env.NEXT_PUBLIC_ADDR_TEIZA),
+    TTT: envAddr(process.env.NEXT_PUBLIC_ADDR_TTT) ?? envAddr(process.env.NEXT_PUBLIC_ADDR_WTTT),
     SUKUK: envAddr(process.env.NEXT_PUBLIC_ADDR_SUKUK),
     XAUm: envAddr(process.env.NEXT_PUBLIC_ADDR_XAUM),
   } as Record<TokenSymbol, Address | null>,
@@ -54,8 +54,8 @@ export const ONCHAIN_ADDRESSES = {
   pools: {
     "myrc-usdc": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_MYRC_USDC),
     "myrc-usdt": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_MYRC_USDT),
-    "teiza-myrc": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_TEIZA_MYRC),
-    "teiza-usdc": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_TEIZA_USDC),
+    "ttt-myrc": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_TTT_MYRC) ?? envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_TEIZA_MYRC),
+    "ttt-usdc": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_TTT_USDC) ?? envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_TEIZA_USDC),
     "sukuk-myrc": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_SUKUK_MYRC),
     "xaum-myrc": envAddr(process.env.NEXT_PUBLIC_ADDR_POOL_XAUM_MYRC),
   } as Record<string, Address | null>,
@@ -135,6 +135,30 @@ const ERC20_ABI = [
       { name: "amount", type: "uint256" },
     ],
     outputs: [{ name: "", type: "bool" }],
+  },
+] as const;
+
+const WTTT_ABI = [
+  {
+    type: "function",
+    name: "deposit",
+    stateMutability: "payable",
+    inputs: [],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "withdraw",
+    stateMutability: "nonpayable",
+    inputs: [{ name: "wad", type: "uint256" }],
+    outputs: [],
+  },
+  {
+    type: "function",
+    name: "balanceOf",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
   },
 ] as const;
 
@@ -664,6 +688,7 @@ const ZERO_ADDR: Address = "0x0000000000000000000000000000000000000000";
 const liveTokenPricesUsd: Partial<Record<TokenSymbol, number>> = {
   USDC: 1.0,
   USDT: 1.0,
+  TTT: 22.52,
 };
 let lastPricesLoadedAtMs = 0;
 
@@ -757,12 +782,12 @@ export async function fetchLiveProtocolMetrics(): Promise<LiveProtocolMetrics | 
   }
   const myrcUsd = getLiveTokenPriceUsd("MYRC");
 
-  const teizaUsdc = rawPools["teiza-usdc"];
-  const teizaMyrc = rawPools["teiza-myrc"];
-  if (teizaUsdc && teizaUsdc.reserveA > 0 && teizaUsdc.reserveB > 0) {
-    liveTokenPricesUsd.TEIZA = teizaUsdc.reserveB / teizaUsdc.reserveA;
-  } else if (teizaMyrc && teizaMyrc.reserveA > 0 && teizaMyrc.reserveB > 0) {
-    liveTokenPricesUsd.TEIZA = (teizaMyrc.reserveB / teizaMyrc.reserveA) * myrcUsd;
+  const tttUsdc = rawPools["ttt-usdc"];
+  const tttMyrc = rawPools["ttt-myrc"];
+  if (tttUsdc && tttUsdc.reserveA > 0 && tttUsdc.reserveB > 0) {
+    liveTokenPricesUsd.TTT = tttUsdc.reserveB / tttUsdc.reserveA;
+  } else if (tttMyrc && tttMyrc.reserveA > 0 && tttMyrc.reserveB > 0) {
+    liveTokenPricesUsd.TTT = (tttMyrc.reserveB / tttMyrc.reserveA) * myrcUsd;
   }
 
   const sukukMyrc = rawPools["sukuk-myrc"];
@@ -944,6 +969,7 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
   let nativeBalanceTtt = 0;
   let faucetLastClaimAt = 0;
   let ssdidVerified = false;
+  let wtttBalanceRaw = 0n;
   let pioneer: OnChainSnapshot["pioneer"] = null;
 
   const tokenEntries = (Object.entries(ONCHAIN_ADDRESSES.tokens) as Array<[TokenSymbol, Address | null]>).filter(
@@ -959,7 +985,11 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
           functionName: "balanceOf",
           args: [owner],
         });
-        balances[symbol] = Number(formatUnits(raw, TEIZA_TOKENS[symbol].decimals));
+        if (symbol === "TTT") {
+          wtttBalanceRaw = raw;
+        } else {
+          balances[symbol] = Number(formatUnits(raw, TEIZA_TOKENS[symbol].decimals));
+        }
       } catch {
         // ignore
       }
@@ -1118,6 +1148,9 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
     })(),
   ]);
 
+  // Combine native TTT + WTTT so native TTT is immediately spendable across Swiez without manual wrapping
+  balances.TTT = nativeBalanceTtt + Number(formatUnits(wtttBalanceRaw, 18));
+
   return {
     balances,
     nativeBalanceTtt,
@@ -1137,6 +1170,74 @@ function getWalletClient(provider: unknown) {
   });
 }
 
+async function readWtttBalance(account: Address): Promise<bigint> {
+  const wttt = ONCHAIN_ADDRESSES.wttt;
+  if (!wttt) return 0n;
+  try {
+    return await publicClient.readContract({
+      address: wttt,
+      abi: WTTT_ABI,
+      functionName: "balanceOf",
+      args: [account],
+    });
+  } catch {
+    return 0n;
+  }
+}
+
+async function ensureWtttBalance(
+  provider: unknown,
+  account: Address,
+  requiredAmount: bigint
+): Promise<void> {
+  const wttt = ONCHAIN_ADDRESSES.wttt;
+  if (!wttt || requiredAmount <= 0n) return;
+  const current = await readWtttBalance(account);
+  if (current >= requiredAmount) return;
+
+  const shortfall = requiredAmount - current;
+  const gasReserve = parseUnits("0.005", 18);
+  const nativeBal = await publicClient.getBalance({ address: account });
+  if (nativeBal < shortfall + gasReserve) {
+    throw new Error("Insufficient native TTT (keep at least 0.005 TTT for gas).");
+  }
+
+  const walletClient = getWalletClient(provider);
+  const hash = await walletClient.writeContract({
+    account,
+    address: wttt,
+    abi: WTTT_ABI,
+    functionName: "deposit",
+    value: shortfall,
+  });
+  await publicClient.waitForTransactionReceipt({ hash });
+}
+
+async function unwrapWtttDelta(
+  provider: unknown,
+  account: Address,
+  wtttBefore: bigint
+): Promise<void> {
+  const wttt = ONCHAIN_ADDRESSES.wttt;
+  if (!wttt) return;
+  try {
+    const wtttAfter = await readWtttBalance(account);
+    if (wtttAfter <= wtttBefore) return;
+    const delta = wtttAfter - wtttBefore;
+    const walletClient = getWalletClient(provider);
+    const hash = await walletClient.writeContract({
+      account,
+      address: wttt,
+      abi: WTTT_ABI,
+      functionName: "withdraw",
+      args: [delta],
+    });
+    await publicClient.waitForTransactionReceipt({ hash });
+  } catch {
+    // Non-fatal if user declines unwrap; WTTT stays spendable in balances.TTT
+  }
+}
+
 async function ensureAllowance(
   provider: unknown,
   account: Address,
@@ -1144,6 +1245,9 @@ async function ensureAllowance(
   spender: Address,
   requiredAmount: bigint
 ): Promise<void> {
+  if (ONCHAIN_ADDRESSES.wttt && token.toLowerCase() === ONCHAIN_ADDRESSES.wttt.toLowerCase()) {
+    await ensureWtttBalance(provider, account, requiredAmount);
+  }
   const current = await publicClient.readContract({
     address: token,
     abi: ERC20_ABI,
@@ -1215,6 +1319,7 @@ export async function executeOnChainSwap(
 
   const minOutWei = (quotedOut * BigInt(Math.max(1, 10_000 - slippageBps))) / 10_000n;
   await ensureAllowance(provider, account as Address, addrPath[0], router, amountInWei);
+  const wtttBefore = tokenOut === "TTT" ? await readWtttBalance(account as Address) : 0n;
 
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
@@ -1225,6 +1330,9 @@ export async function executeOnChainSwap(
     args: [addrPath, amountInWei, minOutWei, account as Address, defaultDeadline()],
   });
   await publicClient.waitForTransactionReceipt({ hash });
+  if (tokenOut === "TTT") {
+    await unwrapWtttDelta(provider, account as Address, wtttBefore);
+  }
   return { hash, path };
 }
 
@@ -1299,6 +1407,8 @@ export async function executeOnChainRemoveLiquidity(
   const minA = totShares > 0n ? (((shareAmount * reserves[0]) / totShares) * keepBps) / 10_000n : 0n;
   const minB = totShares > 0n ? (((shareAmount * reserves[1]) / totShares) * keepBps) / 10_000n : 0n;
 
+  const isTttPool = poolId === "ttt-myrc" || poolId === "ttt-usdc";
+  const wtttBefore = isTttPool ? await readWtttBalance(account as Address) : 0n;
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
@@ -1308,6 +1418,9 @@ export async function executeOnChainRemoveLiquidity(
     args: [shareAmount, minA, minB, account as Address, defaultDeadline()],
   });
   await publicClient.waitForTransactionReceipt({ hash });
+  if (isTttPool) {
+    await unwrapWtttDelta(provider, account as Address, wtttBefore);
+  }
   return hash;
 }
 
@@ -2557,6 +2670,7 @@ export async function executeLaunchSellToZap(
   const inWei = parseAmountFloor(tokensIn, 18);
   if (inWei === 0n || minOut === 0n) throw new Error("Trade size too small after fees.");
   await ensureAllowance(provider, account as Address, item.token, lp, inWei);
+  const wtttBefore = outSymbol === "TTT" ? await readWtttBalance(account as Address) : 0n;
   const walletClient = getWalletClient(provider);
   const hash = await walletClient.writeContract({
     account: account as Address,
@@ -2566,6 +2680,9 @@ export async function executeLaunchSellToZap(
     args: [item.token, outAddr, inWei, minOut, defaultDeadline()],
   });
   await publicClient.waitForTransactionReceipt({ hash });
+  if (outSymbol === "TTT") {
+    await unwrapWtttDelta(provider, account as Address, wtttBefore);
+  }
   return hash;
 }
 
@@ -2626,6 +2743,11 @@ export async function executeLaunchSell(
   if (inWei === 0n) throw new Error("Trade size too small.");
   const walletClient = getWalletClient(provider);
 
+  const isWtttQuote = Boolean(
+    ONCHAIN_ADDRESSES.wttt && item.quoteToken.toLowerCase() === ONCHAIN_ADDRESSES.wttt.toLowerCase()
+  );
+  const wtttBefore = isWtttQuote ? await readWtttBalance(account as Address) : 0n;
+
   if (item.graduated && item.graduatedPool !== ZERO_ADDR) {
     const [quoted] = await publicClient.readContract({
       address: item.graduatedPool,
@@ -2643,6 +2765,9 @@ export async function executeLaunchSell(
       args: [item.token, inWei, minOut, account as Address, defaultDeadline()],
     });
     await publicClient.waitForTransactionReceipt({ hash });
+    if (isWtttQuote) {
+      await unwrapWtttDelta(provider, account as Address, wtttBefore);
+    }
     return hash;
   }
 
@@ -2662,6 +2787,9 @@ export async function executeLaunchSell(
     args: [item.token, inWei, minOut, defaultDeadline()],
   });
   await publicClient.waitForTransactionReceipt({ hash });
+  if (isWtttQuote) {
+    await unwrapWtttDelta(provider, account as Address, wtttBefore);
+  }
   return hash;
 }
 
@@ -2995,8 +3123,8 @@ export async function executeOnChainBuyback(
   const bb = ONCHAIN_ADDRESSES.buyback;
   const router = ONCHAIN_ADDRESSES.router;
   const myrcAddr = ONCHAIN_ADDRESSES.tokens.MYRC;
-  const teizaAddr = ONCHAIN_ADDRESSES.tokens.TEIZA;
-  if (!bb || !router || !myrcAddr || !teizaAddr) {
+  const tttAddr = ONCHAIN_ADDRESSES.tokens.TTT;
+  if (!bb || !router || !myrcAddr || !tttAddr) {
     throw new Error("SwiezBuyback not configured.");
   }
   const myrcWei = parseAmountFloor(myrcAmount, 18);
@@ -3005,7 +3133,7 @@ export async function executeOnChainBuyback(
     address: router,
     abi: ROUTER_ABI,
     functionName: "quoteExactIn",
-    args: [[myrcAddr, teizaAddr], myrcWei],
+    args: [[myrcAddr, tttAddr], myrcWei],
   });
   const minTokensOut = (quoted * 97n) / 100n;
   if (minTokensOut === 0n) throw new Error("Buyback quote too small.");

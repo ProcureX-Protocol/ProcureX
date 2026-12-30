@@ -145,7 +145,7 @@ export function PointsTab({
       {
         id: "faucet",
         title: "Claim Devnet Test Pack",
-        subtitle: "Mints USDC, USDT, TEIZA, SUKUK, XAUm + SSDID verification",
+        subtitle: "Mints USDC, USDT, SUKUK, XAUm + SSDID verification",
         badge: hasFaucetCooldown
           ? `Cooldown ${Math.ceil(faucetCooldownRemaining / 60)}m`
           : "Devnet",
@@ -167,7 +167,7 @@ export function PointsTab({
       {
         id: "swap",
         title: "Complete a Qualifying Swap",
-        subtitle: "Fee-paying swap via SwiezRouter (min 10 MYRC or 2 USDC)",
+        subtitle: "Fee-paying swap via SwiezRouter (min 0.05 TTT, 10 MYRC, or 2 USDC)",
         badge: "Up to +500 / day",
         done: hasQualifyingSwap,
         ctaLabel: "Swap USDC → MYRC",
@@ -422,7 +422,7 @@ export function PointsTab({
             <div className="mt-2 flex items-center gap-1.5 text-[11px] text-fgMuted">
               <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
               <span>
-                Min qualifying swap: 10 MYRC or 2 USDC · Zero-fee LP/vault wash deposits earn 0 PTS · 24h weighted vault hold
+                Min qualifying swap: 0.05 TTT, 10 MYRC, or 2 USDC · Zero-fee LP/vault wash deposits earn 0 PTS · 24h weighted vault hold
               </span>
             </div>
           </div>

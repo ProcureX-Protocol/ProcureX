@@ -252,11 +252,11 @@ const TOOLS = [
       properties: {
         tokenIn: {
           type: "string",
-          enum: ["MYRC", "USDC", "USDT", "TEIZA", "SUKUK", "XAUm"],
+          enum: ["MYRC", "USDC", "USDT", "TTT", "SUKUK", "XAUm"],
         },
         tokenOut: {
           type: "string",
-          enum: ["MYRC", "USDC", "USDT", "TEIZA", "SUKUK", "XAUm"],
+          enum: ["MYRC", "USDC", "USDT", "TTT", "SUKUK", "XAUm"],
         },
         amountIn: { type: "number", description: "Positive token input amount" },
       },
@@ -315,7 +315,7 @@ const TOOLS = [
         tokenOut: { type: "string" },
         poolId: {
           type: "string",
-          enum: ["myrc-usdc", "myrc-usdt", "teiza-myrc", "teiza-usdc", "sukuk-myrc", "xaum-myrc"],
+          enum: ["myrc-usdc", "myrc-usdt", "ttt-myrc", "ttt-usdc", "sukuk-myrc", "xaum-myrc"],
         },
         amountA: { type: "number", description: "Desired tokenA amount for add_liquidity" },
         amountB: { type: "number", description: "Desired tokenB amount for add_liquidity" },

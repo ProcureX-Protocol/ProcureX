@@ -181,7 +181,7 @@ export function TestnetOnboardingBanner({
             </div>
             <div className="mt-2 text-[13px] font-semibold text-fg">Claim Testnet Pack</div>
             <p className="mt-1 text-[11px] leading-relaxed text-fgMuted">
-              Mints USDC, USDT, TEIZA, SUKUK, and XAUm plus Devnet SSDID verification in one transaction.
+              Mints USDC, USDT, SUKUK, and XAUm plus Devnet SSDID verification in one transaction.
             </p>
           </div>
 
@@ -247,7 +247,7 @@ export function TestnetOnboardingBanner({
             <p className="mt-1 text-[11px] leading-relaxed text-fgMuted">
               {step3Done
                 ? `Holding ${myrcBalance.toFixed(2)} MYRC. Ready for launches and prize vaults.`
-                : "Trade testnet USDC for official MYRC on StableSwap A=50 to qualify for Pioneer points."}
+                : "Trade testnet USDC or native TTT for official MYRC on Swiez to qualify for Pioneer points."}
             </p>
           </div>
 

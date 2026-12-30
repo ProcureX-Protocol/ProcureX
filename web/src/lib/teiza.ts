@@ -16,7 +16,7 @@ export const TEIZA_NEXA_DEVNET = {
   targetTps: "10,000+",
 } as const;
 
-export type TokenSymbol = "MYRC" | "USDC" | "USDT" | "TEIZA" | "SUKUK" | "XAUm";
+export type TokenSymbol = "MYRC" | "USDC" | "USDT" | "TTT" | "SUKUK" | "XAUm";
 
 export type ComplianceTier = "Permissionless" | "SSDID Verified";
 export type TokenStandard = "ERC-20" | "ERC-3643";
@@ -79,13 +79,13 @@ export const TEIZA_TOKENS: Record<TokenSymbol, TeizaToken> = {
     issuer: "Tether Bridged",
     logoUrl: "/tokens/usdt.png",
   },
-  TEIZA: {
-    symbol: "TEIZA",
-    name: "TEIZA Network Token",
-    shortLabel: "TZ",
-    description: "Ecosystem coordination token paired across DEX and Launchpad V2.10.",
+  TTT: {
+    symbol: "TTT",
+    name: "TEIZA Native Token",
+    shortLabel: "TT",
+    description: "Native TEIZA NEXA gas & settlement asset (auto-wrapped via WTTT for pools and Launchpad V2.10).",
     decimals: 18,
-    priceUsd: 0.42,
+    priceUsd: 22.52,
     standard: "ERC-20",
     shariahCertified: true,
     complianceTier: "Permissionless",
@@ -168,8 +168,8 @@ const RAW_POOLS: Array<Omit<LiquidityPool, "pairLabel">> = [
     reserveRatioNote: "StableSwap A=50 · Normalized 6/18 decimals",
   },
   {
-    id: "teiza-myrc",
-    tokenA: "TEIZA",
+    id: "ttt-myrc",
+    tokenA: "TTT",
     tokenB: "MYRC",
     category: "Core",
     feeBps: 30,
@@ -178,12 +178,12 @@ const RAW_POOLS: Array<Omit<LiquidityPool, "pairLabel">> = [
     complianceMode: "Open",
     shariahAligned: true,
     description:
-      "Canonical TEIZA token liquidity anchored against BLOX's Shariah-certified Ringgit stablecoin.",
+      "Native TTT liquidity (auto-wrapped via WTTT) anchored against BLOX's Shariah-certified Ringgit stablecoin.",
     reserveRatioNote: "Constant product (x * y = k)",
   },
   {
-    id: "teiza-usdc",
-    tokenA: "TEIZA",
+    id: "ttt-usdc",
+    tokenA: "TTT",
     tokenB: "USDC",
     category: "Core",
     feeBps: 30,
@@ -192,7 +192,7 @@ const RAW_POOLS: Array<Omit<LiquidityPool, "pairLabel">> = [
     complianceMode: "Open",
     shariahAligned: true,
     description:
-      "Global dollar price discovery pool for the native TEIZA ecosystem asset.",
+      "Global dollar price discovery pool for the native TEIZA gas token (TTT / WTTT).",
     reserveRatioNote: "Constant product (x * y = k)",
   },
   {
