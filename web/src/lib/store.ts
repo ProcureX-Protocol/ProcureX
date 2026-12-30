@@ -37,6 +37,10 @@ export interface SwiezUserState {
   lastCheckInDay: number;
   lastCheckInDate: string | null;
   faucetClaimed: boolean;
+  faucetLastClaimAt: number;
+  nativeBalanceTtt: number;
+  dailySwapPointsToday: number;
+  ssdidVerified: boolean;
   swapsCount: number;
   totalVolumeUsd: number;
   referralCode: string;
@@ -66,6 +70,10 @@ export function createInitialState(address: string | null): SwiezUserState {
     lastCheckInDay: 0,
     lastCheckInDate: null,
     faucetClaimed: false,
+    faucetLastClaimAt: 0,
+    nativeBalanceTtt: 0,
+    dailySwapPointsToday: 0,
+    ssdidVerified: false,
     swapsCount: 0,
     totalVolumeUsd: 0,
     referralCode: makeReferralCode(address),

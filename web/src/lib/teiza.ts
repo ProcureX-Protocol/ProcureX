@@ -394,8 +394,12 @@ export function computeSwapQuote(
 export interface LeaderboardEntry {
   rank: number;
   address: string;
+  fullAddress?: string;
   tier: "Sovereign" | "Vanguard" | "Genesis";
   streakDays: number;
+  referralsCount?: number;
+  swapPoints?: number;
+  verifiedTrader?: boolean;
   volumeUsd: number;
   points: number;
 }

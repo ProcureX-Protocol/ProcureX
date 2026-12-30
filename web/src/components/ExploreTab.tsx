@@ -20,6 +20,7 @@ import { LIQUIDITY_POOLS, type TokenSymbol } from "@/lib/teiza";
 import type { AppTab } from "./CommandPalette";
 import { LaunchTokenLogo } from "./LaunchTokenLogo";
 import { SwiezDitherCanvas } from "./SwiezDitherCanvas";
+import { TestnetOnboardingBanner } from "./TestnetOnboardingBanner";
 import { PairAvatar } from "./TokenAvatar";
 
 interface ExploreTabProps {
@@ -30,6 +31,14 @@ interface ExploreTabProps {
   onSelectLaunchToken: (item: LiveLaunchItem) => void;
   onSelectSwapPair: (tokenIn: TokenSymbol, tokenOut: TokenSymbol) => void;
   onClaimFaucet: () => void;
+  address?: string | null;
+  onTeizaChain?: boolean;
+  nativeBalanceTtt?: number;
+  faucetLastClaimAt?: number;
+  myrcBalance?: number;
+  txPending?: boolean;
+  onOpenWallet?: () => void;
+  onSwitchToTeiza?: () => void;
 }
 
 type CategoryFilter = "ALL" | "LAUNCHES" | "GRADUATED" | "FX" | "RWA";
@@ -67,6 +76,14 @@ export function ExploreTab({
   onSelectLaunchToken,
   onSelectSwapPair,
   onClaimFaucet,
+  address = null,
+  onTeizaChain = false,
+  nativeBalanceTtt = 0,
+  faucetLastClaimAt = 0,
+  myrcBalance = 0,
+  txPending = false,
+  onOpenWallet = () => {},
+  onSwitchToTeiza = () => {},
 }: ExploreTabProps) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState<CategoryFilter>("ALL");
@@ -340,6 +357,19 @@ export function ExploreTab({
           </div>
         </div>
       </section>
+
+      <TestnetOnboardingBanner
+        address={address}
+        onTeizaChain={onTeizaChain}
+        nativeBalanceTtt={nativeBalanceTtt}
+        faucetLastClaimAt={faucetLastClaimAt}
+        myrcBalance={myrcBalance}
+        txPending={txPending}
+        onOpenWallet={onOpenWallet}
+        onSwitchToTeiza={onSwitchToTeiza}
+        onClaimFaucet={onClaimFaucet}
+        onSwapUsdcToMyrc={() => onSelectSwapPair("USDC", "MYRC")}
+      />
 
       {/* Editorial Vault Banner with Blended Gold Dither Backdrop */}
       <section className="relative flex min-h-[108px] flex-col justify-between gap-4 overflow-hidden rounded-2xl bg-surface px-6 py-5 sm:min-h-[120px] sm:flex-row sm:items-center sm:px-7 sm:py-6">

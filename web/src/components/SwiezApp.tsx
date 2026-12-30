@@ -17,8 +17,9 @@ import {
   ShieldCheck,
   Sparkles,
   Sun,
+  X,
 } from "lucide-react";
-import { fmtNum } from "@/lib/format";
+import { fmtNum, shortAddr } from "@/lib/format";
 import {
   claimOnChainFaucet,
   executeOnChainAddLiquidity,
@@ -110,6 +111,7 @@ export function SwiezApp({
   const [lpSharesMap, setLpSharesMap] = useState<Record<string, bigint>>({});
   const [liveMetrics, setLiveMetrics] = useState<LiveProtocolMetrics | null>(null);
   const [pendingReferrer, setPendingReferrer] = useState<string>("");
+  const [refBannerDismissed, setRefBannerDismissed] = useState(false);
   const [userState, setUserState] = useState<SwiezUserState>(() => createInitialState(null));
   const launchesRef = useRef<LiveLaunchItem[]>([]);
 
@@ -148,8 +150,38 @@ export function SwiezApp({
     if (qIn && TEIZA_TOKENS[qIn]) setTokenIn(qIn);
     if (qOut && TEIZA_TOKENS[qOut]) setTokenOut(qOut);
     const qRef = searchParams.get("ref")?.trim();
-    if (qRef && isAddress(qRef)) setPendingReferrer(qRef);
+    const ZERO = "0x0000000000000000000000000000000000000000";
+    if (qRef && isAddress(qRef) && qRef.toLowerCase() !== ZERO) {
+      setPendingReferrer(qRef);
+      setRefBannerDismissed(false);
+      try {
+        sessionStorage.setItem("swiez_pending_ref", qRef);
+      } catch {
+        // ignore storage errors
+      }
+    } else {
+      try {
+        const saved = sessionStorage.getItem("swiez_pending_ref")?.trim();
+        if (saved && isAddress(saved) && saved.toLowerCase() !== ZERO) {
+          setPendingReferrer(saved);
+        }
+      } catch {
+        // ignore storage errors
+      }
+    }
   }, [searchParams]);
+
+  // Anti-self-referral guard: drop pending referrer if it matches connected wallet
+  useEffect(() => {
+    if (address && pendingReferrer && pendingReferrer.toLowerCase() === address.toLowerCase()) {
+      setPendingReferrer("");
+      try {
+        sessionStorage.removeItem("swiez_pending_ref");
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [address, pendingReferrer]);
 
   // Load persisted activity log for wallet
   useEffect(() => {
@@ -204,6 +236,11 @@ export function SwiezApp({
       const next: SwiezUserState = {
         ...prev,
         balances: nextBalances,
+        nativeBalanceTtt: snap.nativeBalanceTtt,
+        faucetLastClaimAt: snap.faucetLastClaimAt,
+        faucetClaimed: snap.faucetLastClaimAt > 0,
+        dailySwapPointsToday: snap.pioneer ? snap.pioneer.dailySwapPointsToday : prev.dailySwapPointsToday,
+        ssdidVerified: snap.ssdidVerified,
         lpPositions: nextLpPositions,
         vaultPositions: nextVaults,
         streakDays: snap.pioneer ? snap.pioneer.streakDays : prev.streakDays,
@@ -695,6 +732,12 @@ export function SwiezApp({
         const provider = await ensureReadyProvider();
         if (!provider || !address) return;
         const hash = await executeOnChainBindReferral(provider, address, trimmed);
+        setPendingReferrer("");
+        try {
+          sessionStorage.removeItem("swiez_pending_ref");
+        } catch {
+          // ignore storage errors
+        }
         await syncOnChain();
         commitState((prev) => ({
           ...prev,
@@ -806,6 +849,45 @@ export function SwiezApp({
         </div>
 
         <main className="relative z-10 mx-auto max-w-[1320px] px-4 pt-8 sm:px-6 sm:pt-10">
+          {address &&
+            pendingReferrer &&
+            !userState.referrer &&
+            !refBannerDismissed &&
+            pendingReferrer.toLowerCase() !== address.toLowerCase() && (
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-surface px-4 py-3.5 sm:px-5">
+                <div className="min-w-0">
+                  <div className="text-[13px] font-semibold text-fg">
+                    Invited by <span className="font-mono">{shortAddr(pendingReferrer)}</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-fgSecondary">
+                    Bind on-chain before your first swap to activate your referrer&apos;s +200 PTS bonus.
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={txPending}
+                    onClick={() => handleBindReferral(pendingReferrer)}
+                    className={`inline-flex h-9 items-center rounded-lg px-4 text-xs font-semibold transition ${
+                      txPending
+                        ? "cursor-default bg-inset text-fgMuted"
+                        : "bg-cta text-ctaFg hover:bg-ctaHover"
+                    }`}
+                  >
+                    {txPending ? "Binding…" : "Bind Referrer"}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Dismiss referral banner"
+                    onClick={() => setRefBannerDismissed(true)}
+                    className="flex h-9 w-9 items-center justify-center rounded-lg bg-inset text-fgMuted transition hover:bg-elevated hover:text-fg"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+
           {selectedLaunchToken ? (
             <TokenDetailView
               item={selectedLaunchToken}
@@ -827,6 +909,14 @@ export function SwiezApp({
                   onSelectLaunchToken={openLaunchToken}
                   onSelectSwapPair={openSwapPair}
                   onClaimFaucet={handleClaimFaucet}
+                  address={address}
+                  onTeizaChain={onTeizaChain}
+                  nativeBalanceTtt={userState.nativeBalanceTtt}
+                  faucetLastClaimAt={userState.faucetLastClaimAt}
+                  myrcBalance={userState.balances.MYRC ?? 0}
+                  txPending={txPending}
+                  onOpenWallet={openModal}
+                  onSwitchToTeiza={switchToTeiza}
                 />
               )}
 
@@ -889,11 +979,17 @@ export function SwiezApp({
                   address={address}
                   onTeizaChain={onTeizaChain}
                   userState={userState}
+                  launches={launches}
                   pendingReferrer={pendingReferrer}
                   txPending={txPending}
                   onCheckIn={handleCheckIn}
                   onBindReferral={handleBindReferral}
                   onCopyReferral={handleCopyReferral}
+                  onClaimFaucet={handleClaimFaucet}
+                  onSelectTab={switchTab}
+                  onSelectSwapPair={openSwapPair}
+                  onOpenWallet={openModal}
+                  onSwitchToTeiza={switchToTeiza}
                 />
               )}
             </>

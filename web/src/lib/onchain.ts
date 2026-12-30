@@ -138,6 +138,8 @@ const ERC20_ABI = [
   },
 ] as const;
 
+export const FAUCET_COOLDOWN_SECONDS = 3600;
+
 const FAUCET_ABI = [
   {
     type: "function",
@@ -145,6 +147,30 @@ const FAUCET_ABI = [
     stateMutability: "nonpayable",
     inputs: [],
     outputs: [],
+  },
+  {
+    type: "function",
+    name: "lastClaimAt",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "COOLDOWN",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+] as const;
+
+const REGISTRY_ABI = [
+  {
+    type: "function",
+    name: "isVerified",
+    stateMutability: "view",
+    inputs: [{ name: "account", type: "address" }],
+    outputs: [{ name: "", type: "bool" }],
   },
 ] as const;
 
@@ -517,6 +543,23 @@ const PIONEER_ABI = [
   },
   {
     type: "function",
+    name: "dailySwapPoints",
+    stateMutability: "view",
+    inputs: [
+      { name: "account", type: "address" },
+      { name: "day", type: "uint64" },
+    ],
+    outputs: [{ name: "", type: "uint256" }],
+  },
+  {
+    type: "function",
+    name: "requireRealActivityForReferral",
+    stateMutability: "view",
+    inputs: [],
+    outputs: [{ name: "", type: "bool" }],
+  },
+  {
+    type: "function",
     name: "checkIn",
     stateMutability: "nonpayable",
     inputs: [],
@@ -533,6 +576,9 @@ const PIONEER_ABI = [
 
 export interface OnChainSnapshot {
   balances: Partial<Record<TokenSymbol, number>>;
+  nativeBalanceTtt: number;
+  faucetLastClaimAt: number;
+  ssdidVerified: boolean;
   lpShares: Record<string, bigint>;
   lpPositionsUsd: Record<string, number>;
   vaultBalances: Record<
@@ -553,6 +599,8 @@ export interface OnChainSnapshot {
     points: number;
     referrer: string | null;
     referralActivated: boolean;
+    dailySwapPointsToday: number;
+    requireRealActivityForReferral: boolean;
   } | null;
 }
 
@@ -893,6 +941,9 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
       ticketSeconds?: number;
     }
   > = {};
+  let nativeBalanceTtt = 0;
+  let faucetLastClaimAt = 0;
+  let ssdidVerified = false;
   let pioneer: OnChainSnapshot["pioneer"] = null;
 
   const tokenEntries = (Object.entries(ONCHAIN_ADDRESSES.tokens) as Array<[TokenSymbol, Address | null]>).filter(
@@ -988,14 +1039,68 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
       }
     }),
     (async () => {
-      if (!ONCHAIN_ADDRESSES.pioneer) return;
       try {
-        const profile = await publicClient.readContract({
-          address: ONCHAIN_ADDRESSES.pioneer,
-          abi: PIONEER_ABI,
-          functionName: "profiles",
+        const rawNative = await publicClient.getBalance({ address: owner });
+        nativeBalanceTtt = Number(formatUnits(rawNative, 18));
+      } catch {
+        // ignore
+      }
+    })(),
+    (async () => {
+      if (!ONCHAIN_ADDRESSES.faucet) return;
+      try {
+        const last = await publicClient.readContract({
+          address: ONCHAIN_ADDRESSES.faucet,
+          abi: FAUCET_ABI,
+          functionName: "lastClaimAt",
           args: [owner],
         });
+        faucetLastClaimAt = Number(last);
+      } catch {
+        faucetLastClaimAt = 0;
+      }
+    })(),
+    (async () => {
+      if (!ONCHAIN_ADDRESSES.registry) return;
+      try {
+        const verified = await publicClient.readContract({
+          address: ONCHAIN_ADDRESSES.registry,
+          abi: REGISTRY_ABI,
+          functionName: "isVerified",
+          args: [owner],
+        });
+        ssdidVerified = Boolean(verified);
+      } catch {
+        ssdidVerified = false;
+      }
+    })(),
+    (async () => {
+      if (!ONCHAIN_ADDRESSES.pioneer) return;
+      try {
+        const todayDay = BigInt(Math.floor(Date.now() / 86_400_000));
+        const [profile, dailySwapPts, reqRealRef] = await Promise.all([
+          publicClient.readContract({
+            address: ONCHAIN_ADDRESSES.pioneer,
+            abi: PIONEER_ABI,
+            functionName: "profiles",
+            args: [owner],
+          }),
+          publicClient
+            .readContract({
+              address: ONCHAIN_ADDRESSES.pioneer,
+              abi: PIONEER_ABI,
+              functionName: "dailySwapPoints",
+              args: [owner, todayDay],
+            })
+            .catch(() => 0n),
+          publicClient
+            .readContract({
+              address: ONCHAIN_ADDRESSES.pioneer,
+              abi: PIONEER_ABI,
+              functionName: "requireRealActivityForReferral",
+            })
+            .catch(() => true),
+        ]);
         const refAddr = profile[4];
         pioneer = {
           streakDays: Number(profile[0]),
@@ -1004,6 +1109,8 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
           points: Number(profile[3]),
           referrer: refAddr && refAddr.toLowerCase() !== ZERO_ADDR ? refAddr : null,
           referralActivated: Boolean(profile[5]),
+          dailySwapPointsToday: Number(dailySwapPts),
+          requireRealActivityForReferral: Boolean(reqRealRef),
         };
       } catch {
         // ignore
@@ -1011,7 +1118,16 @@ export async function fetchOnChainState(userAddress: string): Promise<OnChainSna
     })(),
   ]);
 
-  return { balances, lpShares, lpPositionsUsd, vaultBalances, pioneer };
+  return {
+    balances,
+    nativeBalanceTtt,
+    faucetLastClaimAt,
+    ssdidVerified,
+    lpShares,
+    lpPositionsUsd,
+    vaultBalances,
+    pioneer,
+  };
 }
 
 function getWalletClient(provider: unknown) {
